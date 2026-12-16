@@ -58,6 +58,17 @@ CREATE INDEX IF NOT EXISTS idx_bookings_start_end ON public.bookings(start_datet
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON public.bookings(status);
 
 -- ====================================================================
+-- Disable RLS and Grant Public Access for Internal Company App
+-- ====================================================================
+ALTER TABLE public.users DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cars DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.bookings DISABLE ROW LEVEL SECURITY;
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+-- ====================================================================
 -- Initial Seed Data
 -- ====================================================================
 
