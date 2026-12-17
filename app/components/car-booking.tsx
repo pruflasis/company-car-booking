@@ -180,15 +180,46 @@ export default function CarBookingApp() {
   };
 
   // User Actions
+  // User Actions (Lock IT Role: only IT can create/edit/delete IT users)
   const handleSaveUser = async (userData: any): Promise<boolean> => {
-    await saveUser(userData);
+    const isActorIT = currentUser?.role === 'IT';
+    const existingTarget = userData.id ? users.find((u) => u.id === userData.id) : null;
+    if (!isActorIT && (userData.role === 'IT' || existingTarget?.role === 'IT')) {
+      alert(
+        lang === 'TH'
+          ? '⛔ เฉพาะสิทธิ์ IT เท่านั้นที่สามารถเพิ่มหรือแก้ไขบัญชี Role IT ได้'
+          : '⛔ Only IT role can create or modify IT accounts.'
+      );
+      return false;
+    }
+    const saved = await saveUser(userData);
+    if (!saved) return false;
     const updated = await fetchUsers();
     setUsers(updated);
     return true;
   };
 
   const handleDeleteUser = async (id: string): Promise<boolean> => {
-    await deleteUser(id);
+    const isActorIT = currentUser?.role === 'IT';
+    const target = users.find((u) => u.id === id);
+    if (currentUser?.id === id) {
+      alert(
+        lang === 'TH'
+          ? '⛔ ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้'
+          : '⛔ You cannot delete your own active account.'
+      );
+      return false;
+    }
+    if (!isActorIT && target?.role === 'IT') {
+      alert(
+        lang === 'TH'
+          ? '⛔ เฉพาะสิทธิ์ IT เท่านั้นที่สามารถลบบัญชี Role IT ได้'
+          : '⛔ Only IT role can delete IT accounts.'
+      );
+      return false;
+    }
+    const deleted = await deleteUser(id);
+    if (!deleted) return false;
     const updated = await fetchUsers();
     setUsers(updated);
     return true;
@@ -428,6 +459,7 @@ export default function CarBookingApp() {
             {isAdminOrIT && activeTab === 'users' && (
               <UserManagement
                 users={users}
+                currentUser={currentUser}
                 lang={lang}
                 onSaveUser={handleSaveUser}
                 onDeleteUser={handleDeleteUser}
