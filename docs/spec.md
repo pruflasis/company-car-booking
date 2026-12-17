@@ -1,4 +1,4 @@
-# Specification: Company Car Booking System (v1.2)
+# Specification: Company Car Booking System (v1.3)
 **Organization:** Senju (Thailand) Co., Ltd.  
 **Custom Domain:** `senjuthai.co.th`  
 **Brand Logo:** SMIC (`/smic-logo.png`)  
@@ -7,16 +7,16 @@
 ---
 
 ## 1. System Overview & Objective
-The Company Car Booking System is an internal web application designed for **Senju (Thailand) Co., Ltd.** (`senjuthai.co.th`) to manage vehicle reservations, driver assignments, administrative approvals, fleet maintenance, and data persistence using **Supabase PostgreSQL** with zero mock/in-memory data loss.
+The Company Car Booking System is an internal web application for **Senju (Thailand) Co., Ltd.** (`senjuthai.co.th`) to manage vehicle reservations, driver assignments, administrative approvals, fleet maintenance, and reporting using **Next.js (App Router)** hosted on **Vercel** with **Supabase PostgreSQL** as the single source of truth.
 
 ---
 
 ## 2. Database Architecture (`supabase/schema.sql`)
-The system unifies staff and drivers into a single `users` table (drivers have `role = 'Driver'`).
+Staff and drivers are unified into a single `users` table (drivers have `role = 'Driver'`). RLS is disabled on application tables (`GRANT ALL` to `anon, authenticated`) to support direct application-level authentication.
 
 ### 2.1 Table: `public.users` (NO email column)
 - `id`: UUID PRIMARY KEY DEFAULT gen_random_uuid()
-- `employee_id`: TEXT UNIQUE NOT NULL (Username, e.g. `'0001'`, `'0004'`)
+- `employee_id`: TEXT UNIQUE NOT NULL (Login Username, e.g., `'0001'`, `'0004'`)
 - `password`: TEXT NOT NULL (Application-level authentication)
 - `full_name`: TEXT NOT NULL
 - `nickname`: TEXT
@@ -45,7 +45,7 @@ The system unifies staff and drivers into a single `users` table (drivers have `
 - `driver_id`: UUID REFERENCES `public.users(id)` ON DELETE SET NULL
 - `start_datetime`: TIMESTAMPTZ NOT NULL
 - `end_datetime`: TIMESTAMPTZ NOT NULL
-- `category`: TEXT NOT NULL CHECK (`category` IN ('General Transfer', 'Airport Transfer', 'Customer Visit', 'Weekend Golf', 'Corporate Documents', 'Urgent Delivery', 'Other'))
+- `category`: TEXT NOT NULL (General Transfer, Airport Transfer, Customer Visit, Weekend Golf, Corporate Documents, Urgent Delivery, Other)
 - `destination`: TEXT NOT NULL
 - `passenger_count`: INT NOT NULL CHECK (`passenger_count` >= 1)
 - `flight_number`: TEXT
@@ -55,34 +55,51 @@ The system unifies staff and drivers into a single `users` table (drivers have `
 - `created_at`: TIMESTAMPTZ DEFAULT now()
 - `updated_at`: TIMESTAMPTZ DEFAULT now()
 
----
-
-## 3. Mandatory Seed Accounts
-- **IT Support:** `employee_id`: `'IT01'`, `password`: `'1234'`, `role`: `'IT'`
-- **General Manager:** `employee_id`: `'ADMIN01'`, `password`: `'1234'`, `role`: `'Admin'`
-- **Employee:** `employee_id`: `'0001'`, `full_name`: `'Mr. Somchai Prasert'`, `nickname`: `'CHAI'`, `password`: `'1234'`, `role`: `'Employee'`
-- **Driver 1:** `employee_id`: `'0004'`, `full_name`: `'Mr. Vorrarat Johnsuwan'`, `nickname`: `'OAK'`, `phone`: `'081-809-0393'`, `role`: `'Driver'`
-- **Driver 2:** `employee_id`: `'0005'`, `full_name`: `'Mr. Weerasak Poddurng'`, `nickname`: `'TAI'`, `phone`: `'086-507-7278'`, `role`: `'Driver'`
-- **Van 1:** `'รถตู้ 1 (Van 1 VIP)'`, Plate `'ฮง 1111'`, assigned to Driver 0004 (OAK)
-- **Van 2:** `'รถตู้ 2 (Van 2 Standard)'`, Plate `'ฮง 2222'`, assigned to Driver 0005 (TAI)
+### 2.4 Data Persistence Layer (`lib/db.ts`)
+- Strips `undefined` keys (including empty `id` on insert) before sending payloads to Supabase so PostgreSQL `DEFAULT gen_random_uuid()` executes cleanly without HTTP 400 errors.
+- Surfaces database errors via visible user alerts instead of failing silently.
 
 ---
 
-## 4. Role Permissions & Navigation
-1. **`Employee`:**
-   - Overview Calendar + Booking History tab
-   - Request Booking
-   - My Bookings (strictly own bookings)
-2. **`Driver`:**
-   - My Work Calendar (strictly the ONLY menu item; Request Booking & My Bookings are hidden)
-3. **`Admin`:**
-   - Overview Calendar (with Complete Job action)
-   - Request Booking
-   - My Bookings
-   - Approval Center (with Per-Trip Car/Driver Override & Complete Job action)
-   - User Management (full CRUD, NO email, Click-to-Call)
-   - Car & Driver Management (full CRUD, dynamic driver pairing)
-   - Reports & Analytics (5 KPI cards, CSV export with UTF-8 BOM)
-4. **`IT`:**
-   - All Admin menus PLUS:
-   - Database Inspector (`จัดการฐานข้อมูล`): Live Supabase connection health check, row counts, raw table data viewer, search, sort, and JSON/CSV export.
+## 3. Official Departments (v1.3)
+Configured in `UserManagement.tsx` (with automatic legacy label fallback when editing older records):
+1. `Manager`
+2. `Accounting (AC)`
+3. `Sales Admin`
+4. `Sales`
+5. `Purchase`
+6. `Human Resources (HR)`
+7. `Information Technology (IT)`
+8. `Warehouse (WH)`
+9. `Production (PD)`
+10. `ทีมช่าง (FA)`
+11. `Interpreter`
+
+---
+
+## 4. Mandatory Seed Accounts & Fleet
+- **IT Support:** `IT01` (Role: `IT`)
+- **General Manager:** `ADMIN01` (Role: `Admin`)
+- **Sample Employee:** `0001` — Mr. Somchai Prasert (`CHAI`, Role: `Employee`)
+- **Driver 1:** `0004` — Mr. Vorrarat Johnsuwan (`OAK`, `081-809-0393`, Role: `Driver`) → Paired with **รถตู้ 1 (Van 1 VIP)** (`ฮง 1111`)
+- **Driver 2:** `0005` — Mr. Weerasak Poddurng (`TAI`, `086-507-7278`, Role: `Driver`) → Paired with **รถตู้ 2 (Van 2 Standard)** (`ฮง 2222`)
+
+---
+
+## 5. Authentication, Demo Controls & Role Hierarchy (v1.3)
+- **Persistent Login (Spec 1A):** Login via `employee_id` + `password`; session persists across refreshes until explicit Logout.
+- **Demo Quick Switch Controls (`LoginModal.tsx`):**
+  - `IT` accounts are **permanently hidden** from Demo Quick Switch.
+  - Controlled via Vercel Environment Variables (default visible unless set to `'false'`): `NEXT_PUBLIC_SHOW_DEMO_LOGIN`, `NEXT_PUBLIC_SHOW_DEMO_ADMIN`, `NEXT_PUBLIC_SHOW_DEMO_EMPLOYEE`, `NEXT_PUBLIC_SHOW_DEMO_DRIVER`.
+- **2-Layer IT Role Protection:**
+  - `IT` is the highest privilege level. `Admin` users cannot create, edit, or delete any `IT` account (enforced in both `UserManagement.tsx` UI and `car-booking.tsx` action handlers).
+  - No user can delete their own active account.
+
+---
+
+## 6. Role Permissions & Responsive Navigation (v1.3)
+- **Desktop (`md` and up):** Full top navigation bar filtered by role.
+- **Smartphone Portrait (`< md`, `MobileNav.tsx`):**
+  - `Driver`: Single bottom tab for **My Work Calendar**.
+  - `Employee`: Bottom bar for Calendar, Request Booking, and My Bookings.
+  - `Admin` / `IT`: Bottom bar with **Manage (`เมนูจัดการ`)** button opening a slide-up drawer containing all management tabs (Approval Center, User Management, Car & Driver Management, Reports, and Database Inspector for `IT`).
