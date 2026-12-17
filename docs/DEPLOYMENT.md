@@ -1,79 +1,57 @@
-# คู่มือการติดตั้งและ Deploy สู่ระบบคลาวด์ (Deployment Guide v1.2)
+# คู่มือการติดตั้งและ Deploy สู่ระบบคลาวด์ (Deployment Guide v1.3)
 **องค์กร:** Senju (Thailand) Co., Ltd.  
 **โดเมนเป้าหมาย:** `senjuthai.co.th` (เช่น `car.senjuthai.co.th` หรือ `booking.senjuthai.co.th`)  
 **สถาปัตยกรรม:** Serverless Cloud (Next.js บน Vercel + Managed PostgreSQL บน Supabase)  
-**เป้าหมายหลัก:** ใช้งานผ่านอินเทอร์เน็ตได้ 100% โดย**ไม่ต้องติดตั้งหรือยุ่งเกี่ยวกับเซิร์ฟเวอร์ภายในบริษัท (On-premise)**
+**เป้าหมายหลัก:** ใช้งานผ่านอินเทอร์เน็ตได้ 100% โดยไม่กระทบเซิร์ฟเวอร์ภายในบริษัท (Zero On-Premise Impact)
 
 ---
 
-## 1. การติดตั้งฐานข้อมูล Supabase (Database Setup)
-1. เข้าไปที่ [https://supabase.com](https://supabase.com) และลงชื่อเข้าใช้ (Login / Sign Up)
-2. สร้างโปรเจคใหม่ (New Project):
-   - ตั้งชื่อโปรเจค เช่น `senju-car-booking`
-   - ตั้งรหัสผ่าน 4cGLnFrKkKuh5RA0
-   - เลือก Region: **Singapore (ap-southeast-1)** เพื่อความเร็วในการตอบสนองสูงสุดในประเทศไทย
-3. **รัน Schema & Seed SQL:**
-   - ไปที่เมนู **SQL Editor** บนแถบด้านซ้ายของ Supabase
-   - เปิดไฟล์ `supabase/schema.sql` ในโปรเจคนี้ แล้วคัดลอกคำสั่งทั้งหมดไปวางใน SQL Editor
-   - กดปุ่ม **Run**
-   - ระบบจะสร้างตาราง `users`, `cars`, `bookings` พร้อม Index และข้อมูลตั้งต้น (IT01, ADMIN01, 0001, 0004 OAK, 0005 TAI และรถตู้ 2 คัน) ให้อัตโนมัติ
-4. **คัดลอกค่าเชื่อมต่อ API:**
-   - ไปที่ **Project Settings** > **API**
-   - คัดลอกค่า:
-     - **Project URL** (เช่น `https://xyzcompany.supabase.co`)
-     - **anon / public Key** (คีย์สาธารณะสำหรับเชื่อมต่อจาก Frontend)
+## 1. การตั้งค่าฐานข้อมูล Supabase (Database Setup)
+1. เข้าสู่ระบบ [https://supabase.com](https://supabase.com) และสร้างโปรเจกต์ใหม่:
+   - **Name:** `senju-car-booking`
+   - **Database Password:** `[ตั้งรหัสผ่านที่คาดเดายากและเก็บไว้เป็นความลับ ห้ามบันทึกในโค้ดหรือเอกสาร]`
+   - **Region:** **Southeast Asia (Singapore / ap-southeast-1)**
+2. **รันคำสั่งสร้างตาราง (SQL Editor):**
+   - ไปที่เมนู **SQL Editor** > **+ New query**
+   - คัดลอกคำสั่งจาก `supabase/schema.sql` ไปวางแล้วกด **Run**
+   - หากมีหน้าต่างแจ้งเตือนเรื่อง RLS ให้เลือก **`Run without RLS`** (ห้ามเปิด RLS เนื่องจากระบบใช้การตรวจสอบสิทธิ์ระดับแอปพลิเคชัน)
+3. **คัดลอกค่าเชื่อมต่อ API:**
+   - ไปที่ **Project Settings** > **API Keys** > กด **View legacy API keys**
+   - คัดลอก **Project URL** (`https://<project-ref>.supabase.co`) และคีย์ **`anon` (`public`)** ที่ขึ้นต้นด้วย `eyJhbGci...`
+   - *ข้อควรระวัง:* ห้ามนำคีย์ **`service_role`** หรือ **`sb_secret_...`** ไปใส่ในตัวแปรฝั่ง Frontend (`NEXT_PUBLIC_...`) เด็ดขาด
 
 ---
 
-## 2. การ Deploy ขึ้น Vercel (Cloud Hosting)
-1. อัปโหลดโค้ดโปรเจคนี้ขึ้น GitHub Repository (เช่น `https://github.com/your-org/company-car-booking`)
-2. เข้าสู่ระบบ [https://vercel.com](https://vercel.com)
-3. กดปุ่ม **"Add New"** > **"Project"** แล้วเลือก Import Repository ของโปรเจค
-4. ในส่วน **Environment Variables** ให้กรอกค่า 2 ค่าจาก Supabase:
-   - Name: `NEXT_PUBLIC_SUPABASE_URL` | Value: `(Project URL จาก Supabase)`
-   - Name: `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Value: `(anon key จาก Supabase)`
-5. กดปุ่ม **Deploy**
-6. Vercel จะทำการ Build Next.js และเปิดใช้งานแอปพลิเคชันบน URL คลาวด์ของ Vercel ทันที (เช่น `https://senju-car-booking.vercel.app`)
+## 2. การ Deploy ขึ้น Vercel และตั้งค่า Environment Variables
+1. เชื่อมต่อ GitHub Repository เข้ากับโปรเจกต์บน [https://vercel.com](https://vercel.com) (รองรับทั้ง Private และ Public Repository)
+2. ไปที่ **Settings** > **Environment Variables** เลือก Type เป็น **Config** และติ๊กครบ **Production, Preview, Development**:
+
+| Key (ชื่อตัวแปร) | จำเป็น | ค่าที่ใส่ / การทำงาน |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | จำเป็น | Project URL ของ Supabase (`https://<ref>.supabase.co`) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | จำเป็น | คีย์ `anon` (`public`) จากหน้า Legacy API Keys |
+| `NEXT_PUBLIC_SHOW_DEMO_LOGIN` | ตัวเลือก | ใส่ `false` เพื่อซ่อนแถบ Demo Quick Switch ทั้งหมดในวันขึ้นระบบจริง |
+| `NEXT_PUBLIC_SHOW_DEMO_ADMIN` | ตัวเลือก | ใส่ `false` เพื่อซ่อนเฉพาะปุ่ม Demo ของ Admin |
+| `NEXT_PUBLIC_SHOW_DEMO_EMPLOYEE` | ตัวเลือก | ใส่ `false` เพื่อซ่อนเฉพาะปุ่ม Demo ของ Employee |
+| `NEXT_PUBLIC_SHOW_DEMO_DRIVER` | ตัวเลือก | ใส่ `false` เพื่อซ่อนเฉพาะปุ่ม Demo ของ Driver |
+
+3. **สำคัญ:** ทุกครั้งที่เพิ่มหรือแก้ไขค่า Environment Variables บน Vercel ต้องไปที่แท็บ **Deployments** > กดจุดสามจุด (`...`) > **Redeploy** เพื่อให้ค่าใหม่มีผลกับหน้าเว็บ
 
 ---
 
-## 3. การผูกโดเมนบริษัท `senjuthai.co.th` (Custom Domain Mapping)
-เพื่อให้พนักงานเข้าใช้งานผ่านโดเมนบริษัท เช่น `car.senjuthai.co.th` หรือ `booking.senjuthai.co.th` โดยไม่ต้องพึ่งพาเซิร์ฟเวอร์ในบริษัท:
-
-1. **เพิ่ม Domain ใน Vercel Dashboard:**
-   - ในโปรเจคบน Vercel ไปที่ **Settings** > **Domains**
-   - พิมพ์โดเมนที่ต้องการ เช่น `car.senjuthai.co.th` แล้วกด **Add**
-   - Vercel จะแสดงค่า DNS Record ที่ต้องการ (เช่น CNAME ชี้ไปที่ `cname.vercel-dns.com`)
-2. **ตั้งค่า DNS ที่ผู้ให้บริการโดเมน (Domain Registrar / DNS Provider):**
-   - เข้าสู่ระบบจัดการ DNS ของ `senjuthai.co.th` (เช่น Cloudflare, GoDaddy, หรือผู้ให้บริการจดทะเบียนโดเมนของบริษัท)
-   - เพิ่มระเบียน DNS ชนิด **CNAME Record**:
-     - **Type:** `CNAME`
-     - **Name / Host:** `car` (หรือ `booking`)
-     - **Value / Target:** `cname.vercel-dns.com`
-     - **TTL:** Auto หรือ 3600
-3. **ระบบความปลอดภัย SSL (HTTPS):**
-   - เมื่อตั้งค่า DNS เรียบร้อย Vercel จะออกใบรับรองความปลอดภัย **SSL Certificate (HTTPS)** ให้อัตโนมัติโดยไม่มีค่าใช้จ่าย
-   - พนักงานสามารถเข้าใช้งานผ่าน `https://car.senjuthai.co.th` ได้จากทั้งคอมพิวเตอร์และสมาร์ตโฟนจากที่ใดก็ได้ในโลกอย่างปลอดภัย
+## 3. การผูกโดเมนย่อยของบริษัท (`car.senjuthai.co.th`)
+1. บน **Vercel Dashboard** ไปที่โปรเจกต์ > **Settings** > **Domains** > พิมพ์ `car.senjuthai.co.th` แล้วกด **Add**
+2. เข้าสู่ระบบจัดการ DNS ของโดเมน `senjuthai.co.th` แล้วเพิ่ม **CNAME Record** เฉพาะ Subdomain (ห้ามแก้ Record ของโดเมนหลักหรืออีเมลบริษัท):
+   - **Type:** `CNAME`
+   - **Name / Host:** `car`
+   - **Value / Target:** `cname.vercel-dns.com`
+   - **TTL:** Auto หรือ `3600`
+3. เมื่อ DNS อัปเดตสำเร็จ Vercel จะออกใบรับรอง **SSL Certificate (HTTPS)** ให้อัตโนมัติ
 
 ---
 
-## 4. การเปิดใช้งานบนเครื่องเพื่อทดสอบ (Local Development)
-1. ติดตั้ง Dependencies:
+## 4. การพัฒนาและทดสอบบนเครื่อง (Local Development)
+1. ดึงโค้ดล่าสุดจาก GitHub ลงเครื่อง:
    ```bash
+   git pull
    npm install
-   ```
-2. ใส่ค่าเชื่อมต่อในไฟล์ `.env.local`:
-   ```env
-   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key-here
-   ```
-   *(หากยังไม่ได้เชื่อมต่อ Supabase ระบบจะรันผ่าน Local Persistence Cache โดยอัตโนมัติ ทำให้ทดสอบได้ทันทีโดยข้อมูลไม่สูญหาย)*
-3. รัน Development Server:
-   ```bash
-   npm run dev
-   ```
-4. เปิดเบราว์เซอร์ไปที่ `http://localhost:3000`
-5. ตรวจสอบการ Build ก่อนส่งขึ้น Production:
-   ```bash
-   npm run build
-   ```
