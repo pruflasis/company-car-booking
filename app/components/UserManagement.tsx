@@ -3,22 +3,38 @@ import React, { useState } from 'react';
 import { User, Role, Lang } from './types';
 import { t } from './translations';
 
+const DEPARTMENTS = [
+  'Manager',
+  'Accounting (AC)',
+  'Sales Admin',
+  'Sales',
+  'Purchase',
+  'Human Resources (HR)',
+  'Information Technology (IT)',
+  'Warehouse (WH)',
+  'Production (PD)',
+  'ทีมช่าง (FA)',
+  'Interpreter',
+] as const;
+
 interface Props {
   users: User[];
+  currentUser: User | null;
   lang: Lang;
   onSaveUser: (userData: Partial<User> & { employee_id: string }) => Promise<boolean>;
   onDeleteUser: (id: string) => Promise<boolean>;
 }
 
-export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props) {
+export function UserManagement({ users, currentUser, lang, onSaveUser, onDeleteUser }: Props) {
   const currentLang = t[lang];
+  const isCurrentUserIT = currentUser?.role === 'IT';
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [employeeId, setEmployeeId] = useState('');
   const [password, setPassword] = useState('1234');
   const [fullName, setFullName] = useState('');
   const [nickname, setNickname] = useState('');
-  const [department, setDepartment] = useState('Sales');
+  const [department, setDepartment] = useState<string>('Sales');
   const [role, setRole] = useState<Role>('Employee');
   const [phone, setPhone] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -40,6 +56,7 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
   };
 
   const handleEdit = (u: User) => {
+    if (u.role === 'IT' && !isCurrentUserIT) return;
     setEditingUserId(u.id);
     setEmployeeId(u.employee_id);
     setPassword(u.password || '1234');
@@ -55,7 +72,12 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
     e.preventDefault();
     if (!employeeId || !fullName) return;
 
-    await onSaveUser({
+    if (!isCurrentUserIT && role === 'IT') {
+      alert(lang === 'TH' ? '⛔ เฉพาะสิทธิ์ IT เท่านั้นที่จัดการบัญชี IT ได้' : '⛔ Only IT can manage IT accounts.');
+      return;
+    }
+
+    const ok = await onSaveUser({
       id: editingUserId || undefined,
       employee_id: employeeId.trim(),
       password: password.trim(),
@@ -67,8 +89,11 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
       is_active: isActive,
     });
 
-    resetForm();
+    if (ok) resetForm();
   };
+
+  const isLegacyDepartment =
+    department !== '' && !(DEPARTMENTS as readonly string[]).includes(department);
 
   const filteredUsers = users.filter((u) => {
     if (filterRole !== 'all' && u.role !== filterRole) return false;
@@ -92,7 +117,7 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
               <span className="mr-2">👥</span> {currentLang.tabs.users}
             </h2>
             <p className="text-xs text-slate-500 font-medium">
-              จัดการข้อมูลพนักงานและคนขับรถ Senju (Thailand) Co., Ltd. (NO Email)
+              จัดการข้อมูลพนักงานและคนขับรถ Senju (Thailand) Co., Ltd.
             </p>
           </div>
           <span className="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-xl">
@@ -100,7 +125,6 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
           </span>
         </div>
 
-        {/* User Form (Add / Edit) */}
         <form onSubmit={handleSubmit} className="bg-slate-50 border border-slate-200/90 p-4 sm:p-5 rounded-2xl mb-6 text-xs space-y-3.5 shadow-xs">
           <h3 className="font-black text-sm text-[#0B2545]">
             {editingUserId ? '✏️ แก้ไขข้อมูลผู้ใช้งาน' : '➕ เพิ่มผู้ใช้งานใหม่'}
@@ -113,7 +137,7 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
               </label>
               <input
                 type="text"
-                placeholder="e.g. 0001, 0004, IT01"
+                placeholder="e.g. 0001, 0004"
                 value={employeeId}
                 onChange={(e) => setEmployeeId(e.target.value)}
                 className="w-full border border-slate-300 rounded-xl p-2 bg-white font-mono font-bold"
@@ -182,13 +206,14 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full border border-slate-300 rounded-xl p-2 bg-white font-medium"
               >
-                <option value="Sales">Sales (ฝ่ายขาย)</option>
-                <option value="Administration">Administration (ธุรการ/บริหาร)</option>
-                <option value="Management">Management (ผู้บริหาร)</option>
-                <option value="Production">Production (ฝ่ายผลิต)</option>
-                <option value="Engineering">Engineering (วิศวกรรม)</option>
-                <option value="IT">IT (เทคโนโลยีสารสนเทศ)</option>
-                <option value="Logistics">Logistics (คลัง/ขนส่ง)</option>
+                {isLegacyDepartment && (
+                  <option value={department}>{department} (แผนกเดิม / Legacy)</option>
+                )}
+                {DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -204,7 +229,7 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
                 <option value="Employee">Employee (พนักงานทั่วไป)</option>
                 <option value="Driver">Driver (พนักงานขับรถ)</option>
                 <option value="Admin">Admin (ผู้ดูแลระบบ)</option>
-                <option value="IT">IT Support (จัดการระบบ)</option>
+                {isCurrentUserIT && <option value="IT">IT Support (จัดการระบบ)</option>}
               </select>
             </div>
 
@@ -254,7 +279,6 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
           </div>
         </form>
 
-        {/* Filter Bar */}
         <div className="flex justify-between items-center flex-wrap gap-2 mb-4 text-xs">
           <div className="flex items-center space-x-2">
             <label className="font-bold text-slate-600">Filter Role:</label>
@@ -282,7 +306,6 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
           </div>
         </div>
 
-        {/* Users Table with Click-to-Call */}
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -297,71 +320,87 @@ export function UserManagement({ users, lang, onSaveUser, onDeleteUser }: Props)
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((u) => (
-                <tr key={u.id} className="border-b border-slate-100 hover:bg-slate-50 transition">
-                  <td className="p-3 font-mono font-bold text-slate-900">{u.employee_id}</td>
-                  <td className="p-3">
-                    <span className="font-bold text-slate-900">{u.full_name}</span>
-                    {u.nickname && <span className="text-slate-500 ml-1">({u.nickname})</span>}
-                  </td>
-                  <td className="p-3 text-slate-700 font-medium">{u.department}</td>
-                  <td className="p-3">
-                    <span
-                      className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full ${
-                        u.role === 'IT'
-                          ? 'bg-purple-100 text-purple-700'
-                          : u.role === 'Admin'
-                          ? 'bg-indigo-100 text-indigo-700'
-                          : u.role === 'Driver'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-teal-100 text-teal-700'
-                      }`}
-                    >
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    {u.phone ? (
-                      <a
-                        href={`tel:${u.phone}`}
-                        className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] inline-flex items-center space-x-1"
+              {filteredUsers.map((u) => {
+                const isProtectedIT = u.role === 'IT' && !isCurrentUserIT;
+                const isSelf = currentUser?.id === u.id;
+                return (
+                  <tr key={u.id} className="border-b border-slate-100 hover:bg-slate-50 transition">
+                    <td className="p-3 font-mono font-bold text-slate-900">{u.employee_id}</td>
+                    <td className="p-3">
+                      <span className="font-bold text-slate-900">{u.full_name}</span>
+                      {u.nickname && <span className="text-slate-500 ml-1">({u.nickname})</span>}
+                    </td>
+                    <td className="p-3 text-slate-700 font-medium">{u.department}</td>
+                    <td className="p-3">
+                      <span
+                        className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full ${
+                          u.role === 'IT'
+                            ? 'bg-purple-100 text-purple-700'
+                            : u.role === 'Admin'
+                            ? 'bg-indigo-100 text-indigo-700'
+                            : u.role === 'Driver'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-teal-100 text-teal-700'
+                        }`}
                       >
-                        <span>📞</span>
-                        <span>{u.phone}</span>
-                      </a>
-                    ) : (
-                      <span className="text-slate-400">-</span>
-                    )}
-                  </td>
-                  <td className="p-3">
-                    <span
-                      className={`text-[9px] font-bold px-2 py-0.5 rounded ${
-                        u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {u.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td className="p-3 text-right space-x-1.5">
-                    <button
-                      onClick={() => handleEdit(u)}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-2.5 py-1 rounded-lg text-[10px]"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (confirm(`คุณต้องการลบผู้ใช้งาน ${u.full_name} หรือไม่?`)) {
-                          onDeleteUser(u.id);
-                        }
-                      }}
-                      className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1 rounded-lg text-[10px]"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                        {u.role}
+                      </span>
+                    </td>
+                    <td className="p-3">
+                      {u.phone ? (
+                        <a
+                          href={`tel:${u.phone}`}
+                          className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] inline-flex items-center space-x-1"
+                        >
+                          <span>📞</span>
+                          <span>{u.phone}</span>
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">-</span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <span
+                        className={`text-[9px] font-bold px-2 py-0.5 rounded ${
+                          u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {u.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="p-3 text-right space-x-1.5">
+                      {isProtectedIT ? (
+                        <span className="text-[10px] font-bold text-purple-600 bg-purple-50 border border-purple-200 px-2.5 py-1 rounded-lg inline-block">
+                          🔒 {lang === 'TH' ? 'เฉพาะ IT' : 'IT Only'}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(u)}
+                            className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-2.5 py-1 rounded-lg text-[10px]"
+                          >
+                            Edit
+                          </button>
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirm(`คุณต้องการลบผู้ใช้งาน ${u.full_name} หรือไม่?`)) {
+                                  onDeleteUser(u.id);
+                                }
+                              }}
+                              className="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold px-2.5 py-1 rounded-lg text-[10px]"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
