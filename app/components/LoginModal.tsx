@@ -17,7 +17,7 @@ export function LoginModal({ users, onLogin, lang }: Props) {
   const [errorMsg, setErrorMsg] = useState('');
   const [logoError, setLogoError] = useState(false);
 
-  const showDemoQuickSwitch = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN !== 'false';
+  const showDemoQuickSwitch = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN !== 'true';
   const quickLoginUsers = users.filter(
     (u) => u.is_active && (u.role === 'Employee' || u.role === 'Driver')
   );
