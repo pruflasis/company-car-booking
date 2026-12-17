@@ -17,10 +17,20 @@ export function LoginModal({ users, onLogin, lang }: Props) {
   const [errorMsg, setErrorMsg] = useState('');
   const [logoError, setLogoError] = useState(false);
 
+  // ควบคุมการแสดงผล Demo Quick Switch ผ่าน Vercel Env Vars (ซ่อน IT ถาวร)
   const showDemoQuickSwitch = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN !== 'true';
-  const quickLoginUsers = users.filter(
-    (u) => u.is_active && (u.role === 'Employee' || u.role === 'Driver')
-  );
+  const showDemoAdmin = process.env.NEXT_PUBLIC_SHOW_DEMO_ADMIN !== 'true';
+  const showDemoEmployee = process.env.NEXT_PUBLIC_SHOW_DEMO_EMPLOYEE !== 'true';
+  const showDemoDriver = process.env.NEXT_PUBLIC_SHOW_DEMO_DRIVER !== 'true';
+
+  const quickLoginUsers = users.filter((u) => {
+    if (!u.is_active) return false;
+    if (u.role === 'IT') return false;
+    if (u.role === 'Admin') return showDemoAdmin;
+    if (u.role === 'Employee') return showDemoEmployee;
+    if (u.role === 'Driver') return showDemoDriver;
+    return false;
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,14 +48,9 @@ export function LoginModal({ users, onLogin, lang }: Props) {
     }
   };
 
-  const handleQuickLogin = (u: User) => {
-    onLogin(u);
-  };
-
   return (
     <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-7 border border-slate-200 animate-in fade-in zoom-in duration-200">
-        {/* Brand Header */}
         <div className="text-center mb-5">
           <div className="flex justify-center mb-3">
             {!logoError ? (
@@ -75,7 +80,6 @@ export function LoginModal({ users, onLogin, lang }: Props) {
           </div>
         )}
 
-        {/* Credentials Form */}
         <form onSubmit={handleSubmit} className="space-y-3.5 mb-5 text-xs">
           <div>
             <label className="block font-bold text-slate-700 mb-1">
@@ -122,7 +126,6 @@ export function LoginModal({ users, onLogin, lang }: Props) {
           </button>
         </form>
 
-        {/* Demo Quick Switch Section (Employee & Driver only) */}
         {showDemoQuickSwitch && quickLoginUsers.length > 0 && (
           <div className="border-t border-slate-200 pt-4">
             <p className="text-[11px] font-bold text-slate-600 mb-2.5 flex items-center">
@@ -133,7 +136,7 @@ export function LoginModal({ users, onLogin, lang }: Props) {
                 <button
                   key={u.id}
                   type="button"
-                  onClick={() => handleQuickLogin(u)}
+                  onClick={() => onLogin(u)}
                   className="text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 p-2 rounded-xl flex justify-between items-center transition shadow-2xs group"
                 >
                   <div>
@@ -146,7 +149,9 @@ export function LoginModal({ users, onLogin, lang }: Props) {
                   </div>
                   <span
                     className={`text-[9px] font-extrabold px-2 py-0.5 rounded-md ${
-                      u.role === 'Driver'
+                      u.role === 'Admin'
+                        ? 'bg-indigo-100 text-indigo-700'
+                        : u.role === 'Driver'
                         ? 'bg-amber-100 text-amber-800'
                         : 'bg-teal-100 text-teal-700'
                     }`}
