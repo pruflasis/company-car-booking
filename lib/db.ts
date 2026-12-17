@@ -1,7 +1,6 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { User, Car, Booking, BookingWithDetails, Role } from '@/app/components/types';
 
-// Initial Mandatory Seed Data
 export const SEED_USERS: User[] = [
   {
     id: '11111111-1111-1111-1111-111111111111',
@@ -81,37 +80,8 @@ export const SEED_CARS: Car[] = [
   },
 ];
 
-export const SEED_BOOKINGS: Booking[] = [
-  {
-    id: 'c1111111-1111-1111-1111-111111111111',
-    user_id: '33333333-3333-3333-3333-333333333333',
-    car_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-    driver_id: '44444444-4444-4444-4444-444444444444',
-    start_datetime: new Date(Date.now() + 86400000).toISOString(),
-    end_datetime: new Date(Date.now() + 86400000 + 14400000).toISOString(),
-    category: 'Customer Visit',
-    destination: 'อมตะซิตี้ ชลบุรี (Amata City)',
-    passenger_count: 4,
-    purpose: 'ประชุมความร่วมมือทางเทคนิคกับลูกค้า',
-    status: 'Approved',
-  },
-  {
-    id: 'c2222222-2222-2222-2222-222222222222',
-    user_id: '33333333-3333-3333-3333-333333333333',
-    car_id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
-    driver_id: '55555555-5555-5555-5555-555555555555',
-    start_datetime: new Date(Date.now() + 172800000).toISOString(),
-    end_datetime: new Date(Date.now() + 172800000 + 14400000).toISOString(),
-    category: 'Airport Transfer',
-    destination: 'สนามบินสุวรรณภูมิ (BKK)',
-    passenger_count: 2,
-    flight_number: 'TG643',
-    purpose: 'รับวิศวกรผู้เชี่ยวชาญจากประเทศญี่ปุ่น',
-    status: 'Pending',
-  },
-];
+export const SEED_BOOKINGS: Booking[] = [];
 
-// Helper to access LocalStorage cache safely
 const getLocal = <T>(key: string, defaultValue: T): T => {
   if (typeof window === 'undefined') return defaultValue;
   try {
@@ -131,75 +101,93 @@ const setLocal = <T>(key: string, value: T): void => {
   }
 };
 
+// ลบคีย์ที่มีค่าเป็น undefined ออกทั้งหมด เพื่อไม่ให้ส่งคอลัมน์ว่างไปชน UUID ของ Supabase
+const cleanObject = <T extends Record<string, unknown>>(obj: T): Record<string, unknown> => {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (value !== undefined) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+};
+
+const notifyDbError = (action: string, message: string) => {
+  console.error(`Supabase ${action} error:`, message);
+  if (typeof window !== 'undefined') {
+    window.alert(`ไม่สามารถบันทึกข้อมูลได้ (${action}): ${message}`);
+  }
+};
+
 // ==========================================
 // USERS API
 // ==========================================
 export async function fetchUsers(): Promise<User[]> {
   if (isSupabaseConfigured()) {
-    try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('*')
-        .order('employee_id', { ascending: true });
-      if (!error && data && data.length > 0) {
-        setLocal('senju_users', data);
-        return data as User[];
-      }
-    } catch (e) {
-      console.warn('Supabase fetchUsers fallback to local cache:', e);
+    const { data, error } = await supabase
+      .from('users')
+      .select('*')
+      .order('employee_id', { ascending: true });
+    if (!error && data) {
+      setLocal('senju_users', data);
+      return data as User[];
     }
+    if (error) console.error('Supabase fetchUsers error:', error.message);
   }
   return getLocal<User[]>('senju_users', SEED_USERS);
 }
 
-export async function saveUser(user: Partial<User> & { employee_id: string }): Promise<User> {
-  const isUpdate = Boolean(user.id);
+export async function saveUser(user: Partial<User> & { employee_id: string }): Promise<User | null> {
+  const { id, created_at: _c, updated_at: _u, ...rest } = user;
+  const isUpdate = Boolean(id);
   const now = new Date().toISOString();
+  const payload = cleanObject(rest);
+
+  if (isUpdate && payload.password === '') {
+    delete payload.password;
+  }
 
   if (isSupabaseConfigured()) {
-    try {
-      if (isUpdate) {
-        const { data, error } = await supabase
-          .from('users')
-          .update({ ...user, updated_at: now })
-          .eq('id', user.id)
-          .select()
-          .single();
-        if (!error && data) {
-          await fetchUsers();
-          return data as User;
-        }
-      } else {
-        const { data, error } = await supabase
-          .from('users')
-          .insert([{ ...user, created_at: now, updated_at: now }])
-          .select()
-          .single();
-        if (!error && data) {
-          await fetchUsers();
-          return data as User;
-        }
+    if (isUpdate) {
+      const { data, error } = await supabase
+        .from('users')
+        .update({ ...payload, updated_at: now })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) {
+        notifyDbError('แก้ไขผู้ใช้งาน', error.message);
+        return null;
       }
-    } catch (e) {
-      console.error('Supabase saveUser error:', e);
+      return data as User;
+    } else {
+      const { data, error } = await supabase
+        .from('users')
+        .insert({ ...payload, created_at: now, updated_at: now })
+        .select()
+        .single();
+      if (error) {
+        notifyDbError('เพิ่มผู้ใช้งาน', error.message);
+        return null;
+      }
+      return data as User;
     }
   }
 
-  // Local fallback
   const current = getLocal<User[]>('senju_users', SEED_USERS);
   let saved: User;
   if (isUpdate) {
-    saved = { ...current.find(u => u.id === user.id)!, ...user, updated_at: now } as User;
-    setLocal('senju_users', current.map(u => (u.id === user.id ? saved : u)));
+    saved = { ...current.find((u) => u.id === id)!, ...user, id: id!, updated_at: now } as User;
+    setLocal('senju_users', current.map((u) => (u.id === id ? saved : u)));
   } else {
     saved = {
       id: crypto.randomUUID(),
       employee_id: user.employee_id,
       password: user.password || '1234',
       full_name: user.full_name || '',
-      nickname: user.nickname || '',
+      nickname: user.nickname || null,
       department: user.department || 'Sales',
-      phone: user.phone || '',
+      phone: user.phone || null,
       role: (user.role as Role) || 'Employee',
       is_active: user.is_active ?? true,
       created_at: now,
@@ -212,18 +200,15 @@ export async function saveUser(user: Partial<User> & { employee_id: string }): P
 
 export async function deleteUser(id: string): Promise<boolean> {
   if (isSupabaseConfigured()) {
-    try {
-      const { error } = await supabase.from('users').delete().eq('id', id);
-      if (!error) {
-        await fetchUsers();
-        return true;
-      }
-    } catch (e) {
-      console.error('Supabase deleteUser error:', e);
+    const { error } = await supabase.from('users').delete().eq('id', id);
+    if (error) {
+      notifyDbError('ลบผู้ใช้งาน', error.message);
+      return false;
     }
+    return true;
   }
   const current = getLocal<User[]>('senju_users', SEED_USERS);
-  setLocal('senju_users', current.filter(u => u.id !== id));
+  setLocal('senju_users', current.filter((u) => u.id !== id));
   return true;
 }
 
@@ -232,60 +217,57 @@ export async function deleteUser(id: string): Promise<boolean> {
 // ==========================================
 export async function fetchCars(): Promise<Car[]> {
   if (isSupabaseConfigured()) {
-    try {
-      const { data, error } = await supabase
-        .from('cars')
-        .select('*')
-        .order('name', { ascending: true });
-      if (!error && data && data.length > 0) {
-        setLocal('senju_cars', data);
-        return data as Car[];
-      }
-    } catch (e) {
-      console.warn('Supabase fetchCars fallback:', e);
+    const { data, error } = await supabase
+      .from('cars')
+      .select('*')
+      .order('name', { ascending: true });
+    if (!error && data) {
+      setLocal('senju_cars', data);
+      return data as Car[];
     }
+    if (error) console.error('Supabase fetchCars error:', error.message);
   }
   return getLocal<Car[]>('senju_cars', SEED_CARS);
 }
 
-export async function saveCar(car: Partial<Car>): Promise<Car> {
-  const isUpdate = Boolean(car.id);
+export async function saveCar(car: Partial<Car>): Promise<Car | null> {
+  const { id, created_at: _c, updated_at: _u, ...rest } = car;
+  const isUpdate = Boolean(id);
   const now = new Date().toISOString();
+  const payload = cleanObject(rest);
 
   if (isSupabaseConfigured()) {
-    try {
-      if (isUpdate) {
-        const { data, error } = await supabase
-          .from('cars')
-          .update({ ...car, updated_at: now })
-          .eq('id', car.id)
-          .select()
-          .single();
-        if (!error && data) {
-          await fetchCars();
-          return data as Car;
-        }
-      } else {
-        const { data, error } = await supabase
-          .from('cars')
-          .insert([{ ...car, created_at: now, updated_at: now }])
-          .select()
-          .single();
-        if (!error && data) {
-          await fetchCars();
-          return data as Car;
-        }
+    if (isUpdate) {
+      const { data, error } = await supabase
+        .from('cars')
+        .update({ ...payload, updated_at: now })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) {
+        notifyDbError('แก้ไขข้อมูลรถ', error.message);
+        return null;
       }
-    } catch (e) {
-      console.error('Supabase saveCar error:', e);
+      return data as Car;
+    } else {
+      const { data, error } = await supabase
+        .from('cars')
+        .insert({ ...payload, created_at: now, updated_at: now })
+        .select()
+        .single();
+      if (error) {
+        notifyDbError('เพิ่มรถใหม่', error.message);
+        return null;
+      }
+      return data as Car;
     }
   }
 
   const current = getLocal<Car[]>('senju_cars', SEED_CARS);
   let saved: Car;
   if (isUpdate) {
-    saved = { ...current.find(c => c.id === car.id)!, ...car, updated_at: now } as Car;
-    setLocal('senju_cars', current.map(c => (c.id === car.id ? saved : c)));
+    saved = { ...current.find((c) => c.id === id)!, ...car, id: id!, updated_at: now } as Car;
+    setLocal('senju_cars', current.map((c) => (c.id === id ? saved : c)));
   } else {
     saved = {
       id: crypto.randomUUID(),
@@ -294,7 +276,7 @@ export async function saveCar(car: Partial<Car>): Promise<Car> {
       capacity: car.capacity || 7,
       assigned_driver_id: car.assigned_driver_id || null,
       status: car.status || 'Available',
-      maintenance_note: car.maintenance_note || '',
+      maintenance_note: car.maintenance_note || null,
       created_at: now,
       updated_at: now,
     };
@@ -305,18 +287,15 @@ export async function saveCar(car: Partial<Car>): Promise<Car> {
 
 export async function deleteCar(id: string): Promise<boolean> {
   if (isSupabaseConfigured()) {
-    try {
-      const { error } = await supabase.from('cars').delete().eq('id', id);
-      if (!error) {
-        await fetchCars();
-        return true;
-      }
-    } catch (e) {
-      console.error('Supabase deleteCar error:', e);
+    const { error } = await supabase.from('cars').delete().eq('id', id);
+    if (error) {
+      notifyDbError('ลบข้อมูลรถ (หากรถมีประวัติการจอง แนะนำให้เปลี่ยนสถานะเป็นระงับใช้งานแทน)', error.message);
+      return false;
     }
+    return true;
   }
   const current = getLocal<Car[]>('senju_cars', SEED_CARS);
-  setLocal('senju_cars', current.filter(c => c.id !== id));
+  setLocal('senju_cars', current.filter((c) => c.id !== id));
   return true;
 }
 
@@ -328,73 +307,69 @@ export async function fetchBookings(): Promise<BookingWithDetails[]> {
   const cars = await fetchCars();
 
   if (isSupabaseConfigured()) {
-    try {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select('*')
-        .order('start_datetime', { ascending: false });
-      if (!error && data) {
-        const joined: BookingWithDetails[] = data.map((b: Booking) => ({
-          ...b,
-          user: users.find(u => u.id === b.user_id),
-          car: cars.find(c => c.id === b.car_id),
-          driver: users.find(u => u.id === b.driver_id),
-        }));
-        setLocal('senju_bookings', data);
-        return joined;
-      }
-    } catch (e) {
-      console.warn('Supabase fetchBookings fallback:', e);
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
+      .order('start_datetime', { ascending: false });
+    if (!error && data) {
+      setLocal('senju_bookings', data);
+      return data.map((b: Booking) => ({
+        ...b,
+        user: users.find((u) => u.id === b.user_id),
+        car: cars.find((c) => c.id === b.car_id),
+        driver: users.find((u) => u.id === b.driver_id),
+      }));
     }
+    if (error) console.error('Supabase fetchBookings error:', error.message);
   }
 
   const localBookings = getLocal<Booking[]>('senju_bookings', SEED_BOOKINGS);
   return localBookings.map((b: Booking) => ({
     ...b,
-    user: users.find(u => u.id === b.user_id),
-    car: cars.find(c => c.id === b.car_id),
-    driver: users.find(u => u.id === b.driver_id),
+    user: users.find((u) => u.id === b.user_id),
+    car: cars.find((c) => c.id === b.car_id),
+    driver: users.find((u) => u.id === b.driver_id),
   }));
 }
 
-export async function saveBooking(booking: Partial<Booking>): Promise<Booking> {
-  const isUpdate = Boolean(booking.id);
+export async function saveBooking(booking: Partial<BookingWithDetails>): Promise<Booking | null> {
+  const { id, created_at: _c, updated_at: _u, user: _usr, car: _car, driver: _drv, ...rest } = booking;
+  const isUpdate = Boolean(id);
   const now = new Date().toISOString();
+  const payload = cleanObject(rest);
 
   if (isSupabaseConfigured()) {
-    try {
-      if (isUpdate) {
-        const { data, error } = await supabase
-          .from('bookings')
-          .update({ ...booking, updated_at: now })
-          .eq('id', booking.id)
-          .select()
-          .single();
-        if (!error && data) {
-          await fetchBookings();
-          return data as Booking;
-        }
-      } else {
-        const { data, error } = await supabase
-          .from('bookings')
-          .insert([{ ...booking, created_at: now, updated_at: now }])
-          .select()
-          .single();
-        if (!error && data) {
-          await fetchBookings();
-          return data as Booking;
-        }
+    if (isUpdate) {
+      const { data, error } = await supabase
+        .from('bookings')
+        .update({ ...payload, updated_at: now })
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) {
+        notifyDbError('อัปเดตการจอง', error.message);
+        return null;
       }
-    } catch (e) {
-      console.error('Supabase saveBooking error:', e);
+      return data as Booking;
+    } else {
+      const { data, error } = await supabase
+        .from('bookings')
+        .insert({ ...payload, created_at: now, updated_at: now })
+        .select()
+        .single();
+      if (error) {
+        notifyDbError('สร้างใบจองรถ', error.message);
+        return null;
+      }
+      return data as Booking;
     }
   }
 
   const current = getLocal<Booking[]>('senju_bookings', SEED_BOOKINGS);
   let saved: Booking;
   if (isUpdate) {
-    saved = { ...current.find(b => b.id === booking.id)!, ...booking, updated_at: now } as Booking;
-    setLocal('senju_bookings', current.map(b => (b.id === booking.id ? saved : b)));
+    saved = { ...current.find((b) => b.id === id)!, ...payload, id: id!, updated_at: now } as Booking;
+    setLocal('senju_bookings', current.map((b) => (b.id === id ? saved : b)));
   } else {
     saved = {
       id: crypto.randomUUID(),
@@ -419,17 +394,14 @@ export async function saveBooking(booking: Partial<Booking>): Promise<Booking> {
 
 export async function deleteBooking(id: string): Promise<boolean> {
   if (isSupabaseConfigured()) {
-    try {
-      const { error } = await supabase.from('bookings').delete().eq('id', id);
-      if (!error) {
-        await fetchBookings();
-        return true;
-      }
-    } catch (e) {
-      console.error('Supabase deleteBooking error:', e);
+    const { error } = await supabase.from('bookings').delete().eq('id', id);
+    if (error) {
+      notifyDbError('ลบใบจอง', error.message);
+      return false;
     }
+    return true;
   }
   const current = getLocal<Booking[]>('senju_bookings', SEED_BOOKINGS);
-  setLocal('senju_bookings', current.filter(b => b.id !== id));
+  setLocal('senju_bookings', current.filter((b) => b.id !== id));
   return true;
 }
