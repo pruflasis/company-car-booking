@@ -17,6 +17,11 @@ export function LoginModal({ users, onLogin, lang }: Props) {
   const [errorMsg, setErrorMsg] = useState('');
   const [logoError, setLogoError] = useState(false);
 
+  const showDemoQuickSwitch = process.env.NEXT_PUBLIC_SHOW_DEMO_LOGIN !== 'false';
+  const quickLoginUsers = users.filter(
+    (u) => u.is_active && (u.role === 'Employee' || u.role === 'Driver')
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -78,7 +83,7 @@ export function LoginModal({ users, onLogin, lang }: Props) {
             </label>
             <input
               type="text"
-              placeholder="e.g. 0001, 0004, ADMIN01, IT01"
+              placeholder="e.g. 0001, 0004"
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
               className="w-full border border-slate-300 rounded-xl p-2.5 bg-white text-slate-800 font-medium focus:ring-2 focus:ring-[#0066CC] outline-none"
@@ -117,44 +122,42 @@ export function LoginModal({ users, onLogin, lang }: Props) {
           </button>
         </form>
 
-        {/* Demo Quick Switch Section */}
-        <div className="border-t border-slate-200 pt-4">
-          <p className="text-[11px] font-bold text-slate-600 mb-2.5 flex items-center">
-            <span className="mr-1.5 text-amber-500">⚡</span> {currentLang.quickLogin}
-          </p>
-          <div className="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1">
-            {users.filter(u => u.is_active).map((u) => (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => handleQuickLogin(u)}
-                className="text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 p-2 rounded-xl flex justify-between items-center transition shadow-2xs group"
-              >
-                <div>
-                  <p className="text-xs font-bold text-slate-900 group-hover:text-[#0066CC]">
-                    {u.full_name} {u.nickname ? `(${u.nickname})` : ''}
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    ID: <span className="font-mono font-semibold">{u.employee_id}</span> • {u.department}
-                  </p>
-                </div>
-                <span
-                  className={`text-[9px] font-extrabold px-2 py-0.5 rounded-md ${
-                    u.role === 'IT'
-                      ? 'bg-purple-100 text-purple-700'
-                      : u.role === 'Admin'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : u.role === 'Driver'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-teal-100 text-teal-700'
-                  }`}
+        {/* Demo Quick Switch Section (Employee & Driver only) */}
+        {showDemoQuickSwitch && quickLoginUsers.length > 0 && (
+          <div className="border-t border-slate-200 pt-4">
+            <p className="text-[11px] font-bold text-slate-600 mb-2.5 flex items-center">
+              <span className="mr-1.5 text-amber-500">⚡</span> {currentLang.quickLogin}
+            </p>
+            <div className="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1">
+              {quickLoginUsers.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onClick={() => handleQuickLogin(u)}
+                  className="text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 p-2 rounded-xl flex justify-between items-center transition shadow-2xs group"
                 >
-                  {u.role}
-                </span>
-              </button>
-            ))}
+                  <div>
+                    <p className="text-xs font-bold text-slate-900 group-hover:text-[#0066CC]">
+                      {u.full_name} {u.nickname ? `(${u.nickname})` : ''}
+                    </p>
+                    <p className="text-[10px] text-slate-500">
+                      ID: <span className="font-mono font-semibold">{u.employee_id}</span> • {u.department}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-[9px] font-extrabold px-2 py-0.5 rounded-md ${
+                      u.role === 'Driver'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-teal-100 text-teal-700'
+                    }`}
+                  >
+                    {u.role}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
