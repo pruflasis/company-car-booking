@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import React, { useState } from 'react';
 import { User, Role, Lang } from './types';
 import { t } from './translations';

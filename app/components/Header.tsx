@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import React, { useState } from 'react';
 import { Lang, User } from './types';
 import { t } from './translations';
@@ -47,9 +47,9 @@ export function Header({ currentUser, lang, setLang, onLogout, onOpenLogin }: Pr
 
         {/* Right Section: Language Switcher (TH / EN) + User Info / Login */}
         <div className="flex items-center space-x-3">
-          {/* Language Switcher Capsule: ONLY TH and EN */}
+          {/* Language Switcher Capsule: TH, EN, JP */}
           <div className="bg-slate-100 p-1 rounded-xl flex items-center space-x-1 text-xs font-bold border border-slate-200 shadow-inner">
-            {(['TH', 'EN'] as Lang[]).map((l) => (
+            {(['TH', 'EN', 'JP'] as Lang[]).map((l) => (
               <button
                 key={l}
                 onClick={() => setLang(l)}

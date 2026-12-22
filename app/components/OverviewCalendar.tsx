@@ -1,7 +1,14 @@
-'use client';
+﻿'use client';
 import React, { useState } from 'react';
 import { BookingWithDetails, Car, User, Lang, Category, Status } from './types';
 import { t } from './translations';
+import {
+  toLocalDateKey,
+  getTodayLocalKey,
+  formatDisplayDate,
+  formatDisplayTime,
+  formatDisplayDateTime,
+} from '@/lib/datetime';
 
 interface Props {
   bookings: BookingWithDetails[];
@@ -33,6 +40,10 @@ export function OverviewCalendar({
 
   // Modal for "+N more"
   const [moreBookingsModal, setMoreBookingsModal] = useState<{ date: string; items: BookingWithDetails[] } | null>(null);
+  // Modal for single booking detail (opened by clicking any booking badge in month view)
+  const [selectedDetailBooking, setSelectedDetailBooking] = useState<BookingWithDetails | null>(null);
+  // History tab pagination limit
+  const [historyLimit, setHistoryLimit] = useState(20);
 
   const isAdminOrIT = currentUser?.role === 'Admin' || currentUser?.role === 'IT';
 
@@ -62,9 +73,58 @@ export function OverviewCalendar({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstDayIndex = new Date(year, month, 1).getDay();
 
-  const prevMonth = () => setSelectedDate(new Date(year, month - 1, 1));
-  const nextMonth = () => setSelectedDate(new Date(year, month + 1, 1));
+  const handlePrev = () => {
+    if (viewMode === 'month') {
+      setSelectedDate(new Date(year, month - 1, 1));
+    } else if (viewMode === 'week') {
+      setSelectedDate(new Date(selectedDate.getTime() - 7 * 86400000));
+    } else {
+      setSelectedDate(new Date(selectedDate.getTime() - 86400000));
+    }
+  };
+
+  const handleNext = () => {
+    if (viewMode === 'month') {
+      setSelectedDate(new Date(year, month + 1, 1));
+    } else if (viewMode === 'week') {
+      setSelectedDate(new Date(selectedDate.getTime() + 7 * 86400000));
+    } else {
+      setSelectedDate(new Date(selectedDate.getTime() + 86400000));
+    }
+  };
+
   const today = () => setSelectedDate(new Date());
+
+  const getHeaderTitle = () => {
+    if (viewMode === 'month') {
+      return selectedDate.toLocaleDateString(lang === 'TH' ? 'th-TH' : lang === 'JP' ? 'ja-JP' : 'en-US', {
+        month: 'long',
+        year: 'numeric',
+      });
+    } else if (viewMode === 'week') {
+      const currentDayOfWeek = selectedDate.getDay();
+      const startOfWeek = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - currentDayOfWeek);
+      const endOfWeek = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + 6);
+      return `${formatDisplayDate(startOfWeek.toISOString(), lang)} ~ ${formatDisplayDate(endOfWeek.toISOString(), lang)}`;
+    } else {
+      return formatDisplayDate(selectedDate.toISOString(), lang);
+    }
+  };
+
+  // Week & Day filtered items
+  const currentDayOfWeek = selectedDate.getDay();
+  const startOfWeek = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - currentDayOfWeek);
+  const weekDateKeys: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + i);
+    weekDateKeys.push(toLocalDateKey(d.toISOString()));
+  }
+  const weekModeBookings = filteredBookings.filter(b => weekDateKeys.includes(toLocalDateKey(b.start_datetime)));
+
+  const selectedDayKey = toLocalDateKey(selectedDate.toISOString());
+  const dayModeBookings = filteredBookings.filter(b => toLocalDateKey(b.start_datetime) === selectedDayKey);
+
+  const compactModeBookings = viewMode === 'week' ? weekModeBookings : dayModeBookings;
 
   const getCategoryColor = (cat: Category) => {
     switch (cat) {
@@ -208,7 +268,7 @@ export function OverviewCalendar({
             <div className="flex justify-between items-center flex-wrap gap-2">
               <div className="flex items-center space-x-2">
                 <button
-                  onClick={prevMonth}
+                  onClick={handlePrev}
                   className="p-1.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold"
                 >
                   ◀
@@ -220,13 +280,13 @@ export function OverviewCalendar({
                   Today
                 </button>
                 <button
-                  onClick={nextMonth}
+                  onClick={handleNext}
                   className="p-1.5 px-3 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold"
                 >
                   ▶
                 </button>
                 <span className="text-sm font-black text-[#0B2545] ml-2">
-                  {selectedDate.toLocaleDateString(lang === 'TH' ? 'th-TH' : 'en-US', { month: 'long', year: 'numeric' })}
+                  {getHeaderTitle()}
                 </span>
               </div>
 
@@ -264,10 +324,10 @@ export function OverviewCalendar({
                   {Array.from({ length: daysInMonth }).map((_, idx) => {
                     const dayNum = idx + 1;
                     const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-                    const dayBookings = filteredBookings.filter(b => b.start_datetime.startsWith(dateStr));
+                    const dayBookings = filteredBookings.filter(b => toLocalDateKey(b.start_datetime) === dateStr);
                     const visibleBookings = dayBookings.slice(0, 3);
                     const overflowCount = dayBookings.length - 3;
-                    const isToday = new Date().toISOString().startsWith(dateStr);
+                    const isToday = getTodayLocalKey() === dateStr;
 
                     return (
                       <div key={dayNum} className={`bg-white min-h-[95px] p-1.5 flex flex-col justify-between hover:bg-slate-50 transition ${isToday ? 'bg-sky-50/30' : ''}`}>
@@ -280,9 +340,11 @@ export function OverviewCalendar({
                             {visibleBookings.map((b) => (
                               <div
                                 key={b.id}
-                                className={`text-[9px] p-1 rounded-md border truncate font-semibold leading-tight cursor-pointer ${getCategoryColor(b.category)}`}
+                                onClick={() => setSelectedDetailBooking(b)}
+                                className={`text-[9px] p-1 rounded-md border truncate font-semibold leading-tight cursor-pointer hover:opacity-80 transition ${getCategoryColor(b.category)}`}
                                 title={`${b.destination} (${b.car?.name || ''})`}
                               >
+                                {b.purpose?.includes('[Flexible End Time]') && '⏱ '}
                                 {b.category.split(' ')[0]} {b.destination}
                               </div>
                             ))}
@@ -307,13 +369,13 @@ export function OverviewCalendar({
             {/* WEEK & DAY COMPACT VIEW */}
             {(viewMode === 'week' || viewMode === 'day') && (
               <div className="space-y-3">
-                {filteredBookings.length === 0 ? (
+                {compactModeBookings.length === 0 ? (
                   <p className="text-center py-8 text-slate-400 text-xs">ไม่พบรายการจองตามเงื่อนไขที่เลือก</p>
                 ) : (
-                  filteredBookings.map((b) => (
+                  compactModeBookings.map((b) => (
                     <div key={b.id} className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/50 flex justify-between items-center flex-wrap gap-2 text-xs">
                       <div className="space-y-1">
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center space-x-2 flex-wrap gap-1">
                           <span className={`px-2 py-0.5 rounded-full font-bold border text-[10px] ${getCategoryColor(b.category)}`}>
                             {currentLang.categories[b.category] || b.category}
                           </span>
@@ -321,9 +383,14 @@ export function OverviewCalendar({
                             {currentLang.statuses[b.status] || b.status}
                           </span>
                           <span className="font-bold text-slate-900">{b.user?.full_name} ({b.user?.department})</span>
+                          {b.purpose?.includes('[Flexible End Time]') && (
+                            <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[9px] px-2 py-0.5 rounded-full font-bold">
+                              ⏱ Flexible End Time
+                            </span>
+                          )}
                         </div>
                         <p className="text-slate-600">
-                          ⏰ {new Date(b.start_datetime).toLocaleString()} ~ {new Date(b.end_datetime).toLocaleString()}
+                          ⏰ {formatDisplayDateTime(b.start_datetime, lang)} ~ {formatDisplayDateTime(b.end_datetime, lang)}
                         </p>
                         <p className="text-slate-700">
                           🚗 <span className="font-bold">{b.car?.name} ({b.car?.license_plate})</span> • คนขับ: <span className="font-bold">{b.driver?.full_name || 'ยังไม่ระบุ'}</span>
@@ -369,12 +436,12 @@ export function OverviewCalendar({
                     </td>
                   </tr>
                 ) : (
-                  filteredBookings.map((b) => (
+                  filteredBookings.slice(0, historyLimit).map((b) => (
                     <tr key={b.id} className="border-b border-slate-100 hover:bg-slate-50">
                       <td className="p-3 text-slate-700 font-medium">
-                        {new Date(b.start_datetime).toLocaleDateString()}
+                        {formatDisplayDate(b.start_datetime, lang)}
                         <div className="text-[10px] text-slate-500">
-                          {new Date(b.start_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ~ {new Date(b.end_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          {formatDisplayTime(b.start_datetime, lang)} ~ {formatDisplayTime(b.end_datetime, lang)}
                         </div>
                       </td>
                       <td className="p-3">
@@ -382,7 +449,14 @@ export function OverviewCalendar({
                         <div className="text-[10px] text-slate-500 font-mono">{b.car?.license_plate} • {b.driver?.full_name || 'ไม่มีคนขับ'}</div>
                       </td>
                       <td className="p-3">
-                        <div className="font-semibold text-slate-800">{b.destination}</div>
+                        <div className="font-semibold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                          <span>{b.destination}</span>
+                          {b.purpose?.includes('[Flexible End Time]') && (
+                            <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[9px] px-1.5 py-0.2 rounded-full font-bold">
+                              ⏱ Flexible
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-slate-500">{currentLang.categories[b.category]} • {b.passenger_count} คน</div>
                       </td>
                       <td className="p-3">
@@ -411,6 +485,18 @@ export function OverviewCalendar({
                 )}
               </tbody>
             </table>
+
+            {filteredBookings.length > historyLimit && (
+              <div className="text-center py-4">
+                <button
+                  type="button"
+                  onClick={() => setHistoryLimit(prev => prev + 20)}
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-5 py-2 rounded-xl text-xs transition border border-slate-300 shadow-xs"
+                >
+                  โหลดเพิ่มเติม (Load More) ({Math.min(historyLimit, filteredBookings.length)}/{filteredBookings.length})
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -421,7 +507,7 @@ export function OverviewCalendar({
           <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-5 border border-slate-200 animate-in fade-in zoom-in duration-150">
             <div className="flex justify-between items-center mb-4 pb-2 border-b">
               <h3 className="font-black text-sm text-[#0B2545]">
-                📅 การจองทั้งหมดสำหรับวันที่ {moreBookingsModal.date}
+                📅 การจองทั้งหมดสำหรับวันที่ {formatDisplayDate(`${moreBookingsModal.date}T00:00:00+07:00`, lang)}
               </h3>
               <button
                 onClick={() => setMoreBookingsModal(null)}
@@ -440,7 +526,7 @@ export function OverviewCalendar({
                     </span>
                   </div>
                   <p className="text-slate-600 text-[11px]">
-                    ⏰ {new Date(b.start_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} ~ {new Date(b.end_datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    ⏰ {formatDisplayTime(b.start_datetime, lang)} ~ {formatDisplayTime(b.end_datetime, lang)}
                   </p>
                   <p className="text-slate-500 text-[10px]">
                     🚗 {b.car?.name} • คนขับ: {b.driver?.full_name} • ผู้จอง: {b.user?.full_name} ({b.user?.department})
@@ -457,6 +543,62 @@ export function OverviewCalendar({
           </div>
         </div>
       )}
+      {/* Single Booking Detail Modal */}
+      {selectedDetailBooking && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 border border-slate-200 text-xs animate-in fade-in zoom-in duration-150 space-y-3">
+            <div className="flex justify-between items-start border-b pb-3">
+              <div>
+                <h3 className="font-black text-sm text-[#0B2545] flex items-center gap-1.5">
+                  <span>📍 {selectedDetailBooking.destination}</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                  Booking ID: #{selectedDetailBooking.id.slice(0, 8)}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedDetailBooking(null)}
+                className="text-slate-400 hover:text-slate-700 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex items-center space-x-2 flex-wrap gap-1">
+              <span className={`px-2 py-0.5 rounded-full font-bold border text-[10px] ${getCategoryColor(selectedDetailBooking.category)}`}>
+                {currentLang.categories[selectedDetailBooking.category] || selectedDetailBooking.category}
+              </span>
+              <span className={`px-2 py-0.5 rounded-full font-bold text-[9px] border ${getStatusBadge(selectedDetailBooking.status)}`}>
+                {currentLang.statuses[selectedDetailBooking.status] || selectedDetailBooking.status}
+              </span>
+              {selectedDetailBooking.purpose?.includes('[Flexible End Time]') && (
+                <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] px-2 py-0.5 rounded-full font-bold">
+                  ⏱ Flexible End Time
+                </span>
+              )}
+            </div>
+
+            <div className="bg-slate-50 p-3 rounded-xl space-y-1.5 border border-slate-200 text-slate-700">
+              <p>⏰ <span className="font-bold">เวลา:</span> {formatDisplayDateTime(selectedDetailBooking.start_datetime, lang)} ~ {formatDisplayDateTime(selectedDetailBooking.end_datetime, lang)}</p>
+              <p>🚗 <span className="font-bold">รถ:</span> {selectedDetailBooking.car?.name} ({selectedDetailBooking.car?.license_plate})</p>
+              <p>👤 <span className="font-bold">คนขับ:</span> {selectedDetailBooking.driver ? `${selectedDetailBooking.driver.full_name} (${selectedDetailBooking.driver.nickname || ''})` : 'ยังไม่ระบุ'}</p>
+              <p>📋 <span className="font-bold">ผู้จอง:</span> {selectedDetailBooking.user?.full_name} ({selectedDetailBooking.user?.department})</p>
+              <p>👥 <span className="font-bold">ผู้โดยสาร:</span> {selectedDetailBooking.passenger_count} คน {selectedDetailBooking.flight_number ? `• Flight: ${selectedDetailBooking.flight_number}` : ''}</p>
+              {selectedDetailBooking.purpose && (
+                <p className="italic text-slate-600 pt-1 border-t border-slate-200">&quot;{selectedDetailBooking.purpose}&quot;</p>
+              )}
+            </div>
+
+            <button
+              onClick={() => setSelectedDetailBooking(null)}
+              className="w-full bg-[#0066CC] hover:bg-[#0052A3] text-white font-bold py-2 rounded-xl text-xs transition"
+            >
+              ปิด (Close)
+            </button>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

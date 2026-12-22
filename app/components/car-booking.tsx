@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import React, { useState, useEffect } from 'react';
 import { Lang, User, Car, BookingWithDetails, Role } from './types';
 import { t } from './translations';
@@ -26,11 +26,17 @@ import { UserManagement } from './UserManagement';
 import { CarDriverManagement } from './CarDriverManagement';
 import { ReportsAnalytics } from './ReportsAnalytics';
 import { DatabaseInspector } from './DatabaseInspector';
+import { Toast, ToastMessage } from './Toast';
 
 export default function CarBookingApp() {
   const [lang, setLang] = useState<Lang>('TH');
   const [activeTab, setActiveTab] = useState<string>('calendar');
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'warning' | 'info' = 'success') => {
+    setToast({ message, type });
+  };
 
   // Database State
   const [users, setUsers] = useState<User[]>([]);
@@ -44,11 +50,11 @@ export default function CarBookingApp() {
   // Load Database and Session on Mount
   const loadDatabase = async () => {
     try {
-      const [loadedUsers, loadedCars, loadedBookings] = await Promise.all([
+      const [loadedUsers, loadedCars] = await Promise.all([
         fetchUsers(),
         fetchCars(),
-        fetchBookings(),
       ]);
+      const loadedBookings = await fetchBookings(loadedUsers, loadedCars);
       setUsers(loadedUsers);
       setCars(loadedCars);
       setBookings(loadedBookings);
@@ -115,44 +121,74 @@ export default function CarBookingApp() {
 
   // Booking Actions
   const handleCreateBooking = async (data: any): Promise<boolean> => {
-    await saveBooking(data);
-    const updated = await fetchBookings();
+    const { error } = await saveBooking(data);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.requestSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     setActiveTab('myBookings');
     return true;
   };
 
   const handleUpdateBooking = async (id: string, updates: any): Promise<boolean> => {
-    await saveBooking({ id, ...updates });
-    const updated = await fetchBookings();
+    const { error } = await saveBooking({ id, ...updates });
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
 
   const handleDeleteBooking = async (id: string): Promise<boolean> => {
-    await deleteBooking(id);
-    const updated = await fetchBookings();
+    const { error } = await deleteBooking(id);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.deleteSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
 
   const handleCancelBooking = async (id: string): Promise<boolean> => {
-    await saveBooking({ id, status: 'Cancelled' });
-    const updated = await fetchBookings();
+    const { error } = await saveBooking({ id, status: 'Cancelled' });
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
 
   const handleApproveBooking = async (id: string): Promise<boolean> => {
-    await saveBooking({ id, status: 'Approved' });
-    const updated = await fetchBookings();
+    const { error } = await saveBooking({ id, status: 'Approved' });
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
 
   const handleRejectBooking = async (id: string): Promise<boolean> => {
-    await saveBooking({ id, status: 'Rejected' });
-    const updated = await fetchBookings();
+    const { error } = await saveBooking({ id, status: 'Rejected' });
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
@@ -160,40 +196,62 @@ export default function CarBookingApp() {
   const handleOverrideBooking = async (
     bookingId: string,
     carId: string,
-    driverId: string | null
+    driverId: string | null,
+    startDatetime?: string,
+    endDatetime?: string
   ): Promise<boolean> => {
-    await saveBooking({ id: bookingId, car_id: carId, driver_id: driverId });
-    const updated = await fetchBookings();
+    const payload: any = { id: bookingId, car_id: carId, driver_id: driverId };
+    if (startDatetime) payload.start_datetime = startDatetime;
+    if (endDatetime) payload.end_datetime = endDatetime;
+
+    const { error } = await saveBooking(payload);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
 
   const handleCompleteJob = async (id: string): Promise<boolean> => {
-    await saveBooking({
+    const { error } = await saveBooking({
       id,
       status: 'Completed',
       completed_at: new Date().toISOString(),
     });
-    const updated = await fetchBookings();
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.completedSuccess, 'success');
+    const updated = await fetchBookings(users, cars);
     setBookings(updated);
     return true;
   };
 
-  // User Actions
   // User Actions (Lock IT Role: only IT can create/edit/delete IT users)
   const handleSaveUser = async (userData: any): Promise<boolean> => {
     const isActorIT = currentUser?.role === 'IT';
     const existingTarget = userData.id ? users.find((u) => u.id === userData.id) : null;
     if (!isActorIT && (userData.role === 'IT' || existingTarget?.role === 'IT')) {
-      alert(
+      showToast(
         lang === 'TH'
           ? '⛔ เฉพาะสิทธิ์ IT เท่านั้นที่สามารถเพิ่มหรือแก้ไขบัญชี Role IT ได้'
-          : '⛔ Only IT role can create or modify IT accounts.'
+          : lang === 'JP'
+          ? '⛔ ITアカウントの作成・変更はIT権限のみ可能です。'
+          : '⛔ Only IT role can create or modify IT accounts.',
+        'error'
       );
       return false;
     }
-    const saved = await saveUser(userData);
-    if (!saved) return false;
+    const { error } = await saveUser(userData);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
     const updated = await fetchUsers();
     setUsers(updated);
     return true;
@@ -203,23 +261,33 @@ export default function CarBookingApp() {
     const isActorIT = currentUser?.role === 'IT';
     const target = users.find((u) => u.id === id);
     if (currentUser?.id === id) {
-      alert(
+      showToast(
         lang === 'TH'
           ? '⛔ ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้'
-          : '⛔ You cannot delete your own active account.'
+          : lang === 'JP'
+          ? '⛔ 現在ログイン中のアカウントは削除できません。'
+          : '⛔ You cannot delete your own active account.',
+        'error'
       );
       return false;
     }
     if (!isActorIT && target?.role === 'IT') {
-      alert(
+      showToast(
         lang === 'TH'
           ? '⛔ เฉพาะสิทธิ์ IT เท่านั้นที่สามารถลบบัญชี Role IT ได้'
-          : '⛔ Only IT role can delete IT accounts.'
+          : lang === 'JP'
+          ? '⛔ ITアカウントの削除はIT権限のみ可能です。'
+          : '⛔ Only IT role can delete IT accounts.',
+        'error'
       );
       return false;
     }
-    const deleted = await deleteUser(id);
-    if (!deleted) return false;
+    const { error } = await deleteUser(id);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.deleteSuccess, 'success');
     const updated = await fetchUsers();
     setUsers(updated);
     return true;
@@ -227,14 +295,24 @@ export default function CarBookingApp() {
 
   // Car Actions
   const handleSaveCar = async (carData: any): Promise<boolean> => {
-    await saveCar(carData);
+    const { error } = await saveCar(carData);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.updateSuccess, 'success');
     const updated = await fetchCars();
     setCars(updated);
     return true;
   };
 
   const handleDeleteCar = async (id: string): Promise<boolean> => {
-    await deleteCar(id);
+    const { error } = await deleteCar(id);
+    if (error) {
+      showToast(error, 'error');
+      return false;
+    }
+    showToast(currentLang.messages.deleteSuccess, 'success');
     const updated = await fetchCars();
     setCars(updated);
     return true;
@@ -271,11 +349,14 @@ export default function CarBookingApp() {
         onOpenLogin={() => setShowLoginModal(true)}
       />
 
+      <Toast toast={toast} onClose={() => setToast(null)} />
+
       {showLoginModal && (
         <LoginModal
           users={users}
           onLogin={handleLogin}
           lang={lang}
+          onClose={() => setShowLoginModal(false)}
         />
       )}
 

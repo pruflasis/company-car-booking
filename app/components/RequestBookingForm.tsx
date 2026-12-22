@@ -1,7 +1,9 @@
-'use client';
-import React, { useState } from 'react';
-import { Car, User, BookingWithDetails, Lang, Category } from './types';
+﻿'use client';
+import React, { useState, useEffect } from 'react';
+import { Car, User, Booking, BookingWithDetails, Lang, Category } from './types';
 import { t } from './translations';
+import { getTomorrowDefaultLocal, localInputToBangkokISO, formatDisplayDateTime } from '@/lib/datetime';
+import { checkBookingConflict } from '@/lib/db';
 
 interface Props {
   cars: Car[];
@@ -22,16 +24,8 @@ export function RequestBookingForm({
 }: Props) {
   const currentLang = t[lang];
 
-  // Helper for ISO local date string
-  const getTomorrowDefault = (hour: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    d.setHours(hour, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
-  };
-
-  const [startDatetime, setStartDatetime] = useState(getTomorrowDefault(9));
-  const [endDatetime, setEndDatetime] = useState(getTomorrowDefault(17));
+  const [startDatetime, setStartDatetime] = useState(getTomorrowDefaultLocal(9));
+  const [endDatetime, setEndDatetime] = useState(getTomorrowDefaultLocal(18));
   const [selectedCarId, setSelectedCarId] = useState<string>(
     cars.find(c => c.status === 'Available')?.id || cars[0]?.id || ''
   );
@@ -40,15 +34,69 @@ export function RequestBookingForm({
   const [passengerCount, setPassengerCount] = useState<number>(1);
   const [flightNumber, setFlightNumber] = useState('');
   const [purpose, setPurpose] = useState('');
+  const [flexibleEndTime, setFlexibleEndTime] = useState(false);
+  const [conflictWarning, setConflictWarning] = useState<Booking[]>([]);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Check overlap helper
-  const isOverlapping = (s1: string, e1: string, s2: string, e2: string) => {
-    return new Date(s1) < new Date(e2) && new Date(s2) < new Date(e1);
+  const selectedCar = cars.find((c) => c.id === selectedCarId);
+  const assignedDriverId = selectedCar?.assigned_driver_id;
+
+  // Real-time conflict check for Soft Warning (Non-blocking)
+  useEffect(() => {
+    let isMounted = true;
+    if (!startDatetime || !endDatetime || !selectedCarId) {
+      setConflictWarning([]);
+      return;
+    }
+    const startISO = localInputToBangkokISO(startDatetime);
+    const endISO = localInputToBangkokISO(endDatetime);
+    if (!startISO || !endISO || new Date(endISO) <= new Date(startISO)) {
+      setConflictWarning([]);
+      return;
+    }
+    checkBookingConflict({
+      carId: selectedCarId,
+      driverId: assignedDriverId,
+      startDatetime: startISO,
+      endDatetime: endISO,
+    }).then((res) => {
+      if (isMounted) {
+        setConflictWarning(res.conflicts);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [startDatetime, endDatetime, selectedCarId, assignedDriverId]);
+
+  // Quick Duration Chips Helpers
+  const handleAddHours = (hours: number) => {
+    if (!startDatetime) return;
+    const [datePart, timePart] = startDatetime.split('T');
+    if (!datePart || !timePart) return;
+    const [y, m, d] = datePart.split('-').map(Number);
+    const [hh, mm] = timePart.split(':').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, hh + hours, mm));
+    const newY = dt.getUTCFullYear();
+    const newM = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const newD = String(dt.getUTCDate()).padStart(2, '0');
+    const newH = String(dt.getUTCHours()).padStart(2, '0');
+    const newMin = String(dt.getUTCMinutes()).padStart(2, '0');
+    setEndDatetime(`${newY}-${newM}-${newD}T${newH}:${newMin}`);
   };
+
+  const handleSetTimeToday = (hourStr: string) => {
+    if (!startDatetime) return;
+    const datePart = startDatetime.split('T')[0];
+    setEndDatetime(`${datePart}T${hourStr}`);
+  };
+
+  const startTimePart = startDatetime.includes('T') ? startDatetime.split('T')[1] : '';
+  const isAfter12 = startTimePart >= '12:00';
+  const isAfter18 = startTimePart >= '18:00';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,46 +108,42 @@ export function RequestBookingForm({
       return;
     }
 
-    if (new Date(endDatetime) <= new Date(startDatetime)) {
+    const startISO = localInputToBangkokISO(startDatetime);
+    const endISO = localInputToBangkokISO(endDatetime);
+
+    if (new Date(endISO) <= new Date(startISO)) {
       setErrorMsg(currentLang.messages.timeError);
       return;
     }
 
-    const selectedCar = cars.find((c) => c.id === selectedCarId);
     if (!selectedCar || selectedCar.status !== 'Available') {
       setErrorMsg(currentLang.messages.maintenanceCar);
       return;
     }
 
-    const assignedDriverId = selectedCar.assigned_driver_id;
-
-    // Check conflict against existing Approved bookings
-    const conflict = bookings.find((b) => {
-      if (b.status !== 'Approved' && b.status !== 'Pending') return false;
-      const overlap = isOverlapping(startDatetime, endDatetime, b.start_datetime, b.end_datetime);
-      if (!overlap) return false;
-      const sameCar = b.car_id === selectedCarId;
-      const sameDriver = assignedDriverId && b.driver_id === assignedDriverId;
-      return sameCar || sameDriver;
-    });
-
-    if (conflict) {
-      setErrorMsg(currentLang.messages.conflict);
+    const maxCap = selectedCar.capacity || 7;
+    if (passengerCount > maxCap) {
+      setErrorMsg(`จำนวนผู้โดยสารเกินความจุของรถ (สูงสุด ${maxCap} ที่นั่ง)`);
       return;
     }
+
+    const cleanPurpose = purpose.replace(/\[Flexible End Time\]/g, '').trim();
+    const finalPurpose = flexibleEndTime
+      ? `${cleanPurpose} [Flexible End Time]`
+      : cleanPurpose;
 
     setLoading(true);
     const success = await onSubmitBooking({
       user_id: currentUser?.id,
       car_id: selectedCarId,
       driver_id: assignedDriverId || null,
-      start_datetime: new Date(startDatetime).toISOString(),
-      end_datetime: new Date(endDatetime).toISOString(),
+      start_datetime: startISO,
+      end_datetime: endISO,
       category,
       destination,
       passenger_count: passengerCount,
       flight_number: category === 'Airport Transfer' ? flightNumber.trim() : null,
-      purpose,
+      purpose: finalPurpose,
       status: 'Pending',
     });
     setLoading(false);
@@ -109,6 +153,7 @@ export function RequestBookingForm({
       setDestination('');
       setPurpose('');
       setFlightNumber('');
+      setFlexibleEndTime(false);
     }
   };
 
@@ -152,7 +197,7 @@ export function RequestBookingForm({
           </div>
           <div>
             <label className="block font-bold text-slate-700 mb-1">
-              {currentLang.fields.endTime} *
+              {currentLang.fields.estimatedEndTime || 'เวลาสิ้นสุด (โดยประมาณ)'} *
             </label>
             <input
               type="datetime-local"
@@ -161,8 +206,76 @@ export function RequestBookingForm({
               className="w-full border border-slate-300 rounded-xl p-2.5 bg-white font-medium focus:ring-2 focus:ring-[#0066CC] outline-none"
               required
             />
+            {/* Quick Duration Chips */}
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <button
+                type="button"
+                onClick={() => handleAddHours(2)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1 rounded-lg transition"
+              >
+                +2 ชม.
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddHours(4)}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1 rounded-lg transition"
+              >
+                +4 ชม.
+              </button>
+              <button
+                type="button"
+                disabled={isAfter12}
+                onClick={() => handleSetTimeToday('12:00')}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ครึ่งวัน (12:00)
+              </button>
+              <button
+                type="button"
+                disabled={isAfter18}
+                onClick={() => handleSetTimeToday('18:00')}
+                className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold px-2.5 py-1 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                ทั้งวัน (18:00)
+              </button>
+            </div>
+            {/* Flexible End Time Checkbox */}
+            <div className="flex items-center space-x-2 mt-2">
+              <input
+                type="checkbox"
+                id="flexibleEndTime"
+                checked={flexibleEndTime}
+                onChange={(e) => setFlexibleEndTime(e.target.checked)}
+                className="rounded text-[#0066CC] focus:ring-[#0066CC] w-4 h-4 cursor-pointer"
+              />
+              <label htmlFor="flexibleEndTime" className="text-xs font-semibold text-slate-700 cursor-pointer">
+                {currentLang.fields.flexibleEndTime || 'เวลาสิ้นสุดไม่แน่นอน (Flexible End Time)'}
+              </label>
+            </div>
           </div>
         </div>
+
+        {/* Soft Warning Banner (Overlapping bookings) */}
+        {conflictWarning.length > 0 && (
+          <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs p-3.5 rounded-xl flex items-start space-x-2.5 animate-in fade-in">
+            <span className="text-lg leading-none">⚠️</span>
+            <div className="flex-1 space-y-1">
+              <p className="font-bold text-amber-950">
+                {currentLang.messages.conflictWarningTitle || 'แจ้งเตือน: ช่วงเวลาดังกล่าวมีคำขอจองรถ/คนขับอื่นที่ทับซ้อนอยู่'}
+              </p>
+              <p className="text-[11px] text-amber-800">
+                {currentLang.messages.conflictWarningDesc || 'คุณยังสามารถส่งคำขอได้เสมอ เพื่อให้ Admin เป็นผู้ตัดสินใจขั้นสุดท้าย'}
+              </p>
+              <div className="space-y-0.5 pt-1 text-[11px]">
+                {conflictWarning.map((c) => (
+                  <p key={c.id} className="text-amber-900 font-medium">
+                    • {formatDisplayDateTime(c.start_datetime, lang)} ~ {formatDisplayDateTime(c.end_datetime, lang)} : {c.destination} ({currentLang.statuses[c.status] || c.status})
+                  </p>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Combined Linked Car + Driver Selection Cards */}
         <div>
@@ -287,7 +400,7 @@ export function RequestBookingForm({
             <input
               type="number"
               min={1}
-              max={10}
+              max={selectedCar?.capacity || 7}
               value={passengerCount}
               onChange={(e) => setPassengerCount(parseInt(e.target.value) || 1)}
               className="w-full border border-slate-300 rounded-xl p-2.5 bg-white font-medium focus:ring-2 focus:ring-[#0066CC] outline-none"

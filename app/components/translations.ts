@@ -1,6 +1,6 @@
 import { Category, Status, CarStatus, Role } from './types';
 
-export const t = {
+export const t: Record<'TH' | 'EN' | 'JP', any> = {
   TH: {
     company: 'Senju (Thailand) Co., Ltd.',
     subTitle: 'ระบบจองรถบริษัท (Company Car Booking)',
@@ -63,6 +63,8 @@ export const t = {
       callRequester: 'โทรหาผู้จอง',
       exportCSV: 'ส่งออกรายงาน (CSV)',
       override: 'เปลี่ยนรถ/คนขับสำหรับทริปนี้',
+      loadMore: 'โหลดเพิ่มเติม (Load More)',
+
     },
     messages: {
       conflict: 'ช่วงเวลาดังกล่าวมีการจองแล้ว (โปรดเลือกเวลาหรือรถคันอื่น)',
@@ -74,10 +76,16 @@ export const t = {
       timeError: 'เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น',
       requiredError: 'กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน',
       maintenanceCar: 'รถตู้คันนี้อยู่ระหว่างซ่อมบำรุง ไม่สามารถเลือกใช้งานได้',
+      conflictWarningTitle: 'แจ้งเตือน: ช่วงเวลาดังกล่าวมีคำขอจองรถ/คนขับอื่นที่ทับซ้อนอยู่',
+      conflictWarningDesc: 'คุณยังสามารถส่งคำขอ/แก้ไขได้เสมอ เพื่อให้ Admin เป็นผู้ตัดสินใจขั้นสุดท้าย',
+
     },
     fields: {
       startTime: 'วัน-เวลาเริ่มต้น',
       endTime: 'วัน-เวลาสิ้นสุด',
+      estimatedEndTime: 'เวลาสิ้นสุด (โดยประมาณ)',
+      flexibleEndTime: 'เวลาสิ้นสุดไม่แน่นอน (Flexible End Time)',
+
       carDriver: 'รถตู้และคนขับประจำรถ',
       category: 'หมวดหมู่งาน',
       destination: 'จุดหมายปลายทาง',
@@ -93,6 +101,13 @@ export const t = {
       plate: 'ทะเบียนรถ',
       capacity: 'ความจุ (ที่นั่ง)',
     },
+    quickChips: {
+      plus2h: '+2 ชม.',
+      plus4h: '+4 ชม.',
+      halfDay: 'ครึ่งวัน (12:00)',
+      fullDay: 'ทั้งวัน (18:00)',
+    },
+
   },
   EN: {
     company: 'Senju (Thailand) Co., Ltd.',
@@ -156,6 +171,8 @@ export const t = {
       callRequester: 'Call Requester',
       exportCSV: 'Export CSV',
       override: 'Override Vehicle/Driver',
+      loadMore: 'Load More',
+
     },
     messages: {
       conflict: 'This time slot is already booked. Please choose another time or vehicle.',
@@ -167,10 +184,16 @@ export const t = {
       timeError: 'End time must be after start time.',
       requiredError: 'Please complete all required fields.',
       maintenanceCar: 'This vehicle is currently under maintenance and cannot be reserved.',
+      conflictWarningTitle: 'Warning: Overlapping booking exists for this vehicle/driver',
+      conflictWarningDesc: 'You can still submit or save changes. The Admin will make the final decision.',
+
     },
     fields: {
       startTime: 'Start Date & Time',
       endTime: 'End Date & Time',
+      estimatedEndTime: 'Estimated End Time',
+      flexibleEndTime: 'Flexible End Time',
+
       carDriver: 'Vehicle & Assigned Driver',
       category: 'Category',
       destination: 'Destination',
@@ -186,5 +209,121 @@ export const t = {
       plate: 'License Plate',
       capacity: 'Capacity (Seats)',
     },
+    quickChips: {
+      plus2h: '+2 hrs',
+      plus4h: '+4 hrs',
+      halfDay: 'Half Day (12:00)',
+      fullDay: 'Full Day (18:00)',
+    },
+
   },
+  JP: {
+    company: 'Senju (Thailand) Co., Ltd.',
+    subTitle: '社用車予約システム',
+    login: 'ログイン',
+    logout: 'ログアウト',
+    quickLogin: 'デモ用クイックログイン',
+    username: '社員番号 (Username)',
+    password: 'パスワード',
+    showPassword: 'パスワードを表示',
+    hidePassword: 'パスワードを非表示',
+    loginFailed: '社員番号またはパスワードが正しくないか、アカウントが無効です。',
+    tabs: {
+      calendar: '全体カレンダー',
+      request: '配車申請',
+      myBookings: 'マイスケジュール',
+      driverWork: '乗務スケジュール',
+      approval: '申請承認センター',
+      users: 'ユーザー管理',
+      fleet: '車両・ドライバー管理',
+      reports: 'レポート・統計',
+      database: 'データベース管理 (IT)',
+    },
+    categories: {
+      'General Transfer': '🚐 一般送迎',
+      'Airport Transfer': '🛫 空港送迎',
+      'Customer Visit': '🤝 顧客訪問',
+      'Weekend Golf': '⛳ 週末ゴルフ送迎',
+      'Corporate Documents': '📄 社用書類運搬',
+      'Urgent Delivery': '📦 緊急配送',
+      'Other': '📌 その他',
+    } as Record<Category, string>,
+    statuses: {
+      Pending: '承認待ち',
+      Approved: '承認済み',
+      Completed: '運行完了',
+      Rejected: '却下',
+      Cancelled: 'キャンセル済',
+    } as Record<Status, string>,
+    carStatuses: {
+      Available: '利用可能',
+      Maintenance: '点検・整備中',
+      Inactive: '利用停止',
+    } as Record<CarStatus, string>,
+    roles: {
+      IT: 'ITサポート',
+      Admin: '管理者 (Admin)',
+      Employee: '一般社員 (Employee)',
+      Driver: 'ドライバー (Driver)',
+    } as Record<Role, string>,
+    actions: {
+      approve: '承認',
+      reject: '却下',
+      edit: '編集',
+      delete: '削除',
+      cancelBooking: '予約キャンセル',
+      completeJob: '運行完了を記録',
+      save: '保存する',
+      cancel: 'キャンセル',
+      callDriver: 'ドライバーへ架電',
+      callRequester: '申請者へ架電',
+      exportCSV: 'CSVエクスポート',
+      override: '車両・ドライバーを変更',
+      loadMore: 'さらに読み込む (Load More)',
+
+    },
+    messages: {
+      conflict: '指定された時間帯は既に予約されています。別の時間帯または車両を選択してください。',
+      requestSuccess: '配車申請を送信しました。管理者の承認をお待ちください。',
+      updateSuccess: '予約内容を更新しました。',
+      deleteSuccess: '予約を削除しました。',
+      completedSuccess: '運行完了として記録しました。',
+      approvedWarningEdit: '⚠️ 注意：承認済みの予約を変更すると、再承認のため自動的に「承認待ち」状態に戻ります。',
+      timeError: '終了日時は開始日時より後の時間を指定してください。',
+      requiredError: '必須項目をすべて入力してください。',
+      maintenanceCar: 'この車両は現在メンテナンス中のため予約できません。',
+      conflictWarningTitle: '注意：指定された時間帯に重複する予約があります',
+      conflictWarningDesc: '管理者が最終承認を判断するため、このまま申請・保存が可能です。',
+
+    },
+    fields: {
+      startTime: '利用開始日時',
+      endTime: '利用終了日時',
+      estimatedEndTime: '終了日時 (予定)',
+      flexibleEndTime: '終了時間未定 (Flexible End Time)',
+
+      carDriver: '配車車両および担当ドライバー',
+      category: '運行区分 (カテゴリー)',
+      destination: '目的地',
+      passengers: '乗車人数',
+      flightNo: '便名 (Flight No.)',
+      purpose: '利用目的・備考',
+      maintenanceNote: '整備・点検備考',
+      nickname: 'ニックネーム',
+      fullName: '氏名',
+      phone: '電話番号',
+      department: '部署',
+      role: '権限 (Role)',
+      plate: 'ナンバープレート',
+      capacity: '定員 (名)',
+    },
+    quickChips: {
+      plus2h: '+2時間',
+      plus4h: '+4時間',
+      halfDay: '半日 (12:00)',
+      fullDay: '終日 (18:00)',
+    },
+
+  },
+
 };

@@ -1,7 +1,8 @@
-'use client';
+﻿'use client';
 import React, { useState } from 'react';
 import { BookingWithDetails, Car, User, Lang, Category } from './types';
 import { t } from './translations';
+import { getTodayLocalKey, toLocalDateKey, formatDisplayDateTime } from '@/lib/datetime';
 
 interface Props {
   bookings: BookingWithDetails[];
@@ -13,14 +14,14 @@ interface Props {
 export function ReportsAnalytics({ bookings, cars, drivers, lang }: Props) {
   const currentLang = t[lang];
 
-  // Month & Date Filters
+  // Month & Date Filters (Asia/Bangkok time)
   const [selectedMonth, setSelectedMonth] = useState<string>(
-    new Date().toISOString().slice(0, 7) // YYYY-MM
+    getTodayLocalKey().slice(0, 7) // YYYY-MM
   );
   const [filterDept, setFilterDept] = useState<string>('all');
 
   const filtered = bookings.filter((b) => {
-    if (selectedMonth && !b.start_datetime.startsWith(selectedMonth)) return false;
+    if (selectedMonth && !toLocalDateKey(b.start_datetime).startsWith(selectedMonth)) return false;
     if (filterDept !== 'all' && b.user?.department !== filterDept) return false;
     return true;
   });
@@ -69,8 +70,8 @@ export function ReportsAnalytics({ bookings, cars, drivers, lang }: Props) {
 
     const rows = filtered.map((b) => [
       b.id,
-      new Date(b.start_datetime).toLocaleString(),
-      new Date(b.end_datetime).toLocaleString(),
+      formatDisplayDateTime(b.start_datetime, lang),
+      formatDisplayDateTime(b.end_datetime, lang),
       b.status,
       b.category,
       `"${b.destination.replace(/"/g, '""')}"`,
@@ -83,7 +84,7 @@ export function ReportsAnalytics({ bookings, cars, drivers, lang }: Props) {
       b.car?.license_plate || '',
       `"${(b.driver?.full_name || '').replace(/"/g, '""')}"`,
       b.driver?.phone || '',
-      b.completed_at ? new Date(b.completed_at).toLocaleString() : '',
+      b.completed_at ? formatDisplayDateTime(b.completed_at, lang) : '',
       `"${(b.purpose || '').replace(/"/g, '""')}"`,
     ]);
 

@@ -1,7 +1,8 @@
-'use client';
+﻿'use client';
 import React, { useState } from 'react';
 import { BookingWithDetails, User, Lang } from './types';
 import { t } from './translations';
+import { getTodayLocalKey, toLocalDateKey, formatDisplayDateTime } from '@/lib/datetime';
 
 interface Props {
   bookings: BookingWithDetails[];
@@ -23,14 +24,14 @@ export function DriverWorkCalendar({
   // Show ONLY trips where driver_id = currentUser.id
   const myJobs = bookings.filter((b) => b.driver_id === currentUser?.id);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getTodayLocalKey();
 
   const todayTrips = myJobs.filter(
-    (b) => b.start_datetime.startsWith(todayStr) && b.status !== 'Cancelled' && b.status !== 'Rejected'
+    (b) => toLocalDateKey(b.start_datetime) === todayStr && b.status !== 'Cancelled' && b.status !== 'Rejected'
   );
 
   const upcomingTrips = myJobs.filter(
-    (b) => new Date(b.start_datetime) > new Date() && !b.start_datetime.startsWith(todayStr) && b.status !== 'Cancelled' && b.status !== 'Rejected'
+    (b) => new Date(b.start_datetime) > new Date() && toLocalDateKey(b.start_datetime) !== todayStr && b.status !== 'Cancelled' && b.status !== 'Rejected'
   );
 
   const completedHistory = myJobs.filter(
@@ -148,7 +149,7 @@ export function DriverWorkCalendar({
                       </div>
 
                       <p className="text-slate-600 font-semibold text-[11px]">
-                        ⏰ {new Date(b.start_datetime).toLocaleString()} ~ {new Date(b.end_datetime).toLocaleString()}
+                        ⏰ {formatDisplayDateTime(b.start_datetime, lang)} ~ {formatDisplayDateTime(b.end_datetime, lang)}
                       </p>
 
                       <p className="text-slate-700">
@@ -168,7 +169,7 @@ export function DriverWorkCalendar({
 
                       {b.completed_at && (
                         <p className="text-blue-700 font-semibold text-[10px]">
-                          ✓ ปิดงานเมื่อ: {new Date(b.completed_at).toLocaleString()}
+                          ✓ ปิดงานเมื่อ: {formatDisplayDateTime(b.completed_at, lang)}
                         </p>
                       )}
                     </div>

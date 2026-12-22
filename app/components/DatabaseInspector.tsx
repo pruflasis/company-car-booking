@@ -1,8 +1,9 @@
-'use client';
+﻿'use client';
 import React, { useState } from 'react';
 import { User, Car, Booking, Lang } from './types';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { t } from './translations';
+import { getTodayLocalKey } from '@/lib/datetime';
 
 interface Props {
   users: User[];
@@ -23,7 +24,7 @@ export function DatabaseInspector({ users, cars, bookings, lang, onRefresh }: Pr
   const getTableData = () => {
     switch (selectedTable) {
       case 'users':
-        return users;
+        return users.map((u) => ({ ...u, password: '••••••' }));
       case 'cars':
         return cars;
       case 'bookings':
@@ -48,7 +49,8 @@ export function DatabaseInspector({ users, cars, bookings, lang, onRefresh }: Pr
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `senju_${selectedTable}_${new Date().toISOString().slice(0, 10)}.json`;
+    const todayKey = getTodayLocalKey();
+    a.download = `senju_${selectedTable}_${todayKey}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -65,7 +67,8 @@ export function DatabaseInspector({ users, cars, bookings, lang, onRefresh }: Pr
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `senju_${selectedTable}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const todayKey = getTodayLocalKey();
+    a.download = `senju_${selectedTable}_${todayKey}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

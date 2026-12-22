@@ -1,4 +1,4 @@
-export type Lang = 'TH' | 'EN';
+export type Lang = 'TH' | 'EN' | 'JP';
 export type Role = 'IT' | 'Admin' | 'Employee' | 'Driver';
 export type Status = 'Pending' | 'Approved' | 'Completed' | 'Rejected' | 'Cancelled';
 export type CarStatus = 'Available' | 'Maintenance' | 'Inactive';

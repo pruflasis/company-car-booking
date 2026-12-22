@@ -1,7 +1,9 @@
 'use client';
-import React, { useState } from 'react';
-import { BookingWithDetails, Car, User, Lang, Category } from './types';
+import React, { useState, useEffect } from 'react';
+import { Booking, BookingWithDetails, Car, User, Lang, Category } from './types';
 import { t } from './translations';
+import { toLocalDateTimeInput, localInputToBangkokISO, formatDisplayDateTime } from '@/lib/datetime';
+import { checkBookingConflict } from '@/lib/db';
 
 interface Props {
   bookings: BookingWithDetails[];
@@ -36,46 +38,125 @@ export function MyBookings({
   const [editFlightNo, setEditFlightNo] = useState('');
   const [editPurpose, setEditPurpose] = useState('');
   const [editCarId, setEditCarId] = useState('');
+  const [editFlexibleEndTime, setEditFlexibleEndTime] = useState(false);
+  const [editErrorMsg, setEditErrorMsg] = useState('');
+  const [conflictWarning, setConflictWarning] = useState<Booking[]>([]);
 
   // Filter strictly by user_id = currentUser.id
   const myBookings = bookings.filter((b) => b.user_id === currentUser?.id);
 
   const startEdit = (b: BookingWithDetails) => {
     setEditingBooking(b);
-    setEditStart(b.start_datetime.slice(0, 16));
-    setEditEnd(b.end_datetime.slice(0, 16));
+    setEditStart(toLocalDateTimeInput(b.start_datetime));
+    setEditEnd(toLocalDateTimeInput(b.end_datetime));
     setEditDestination(b.destination);
     setEditPassengers(b.passenger_count);
     setEditCategory(b.category);
     setEditFlightNo(b.flight_number || '');
-    setEditPurpose(b.purpose || '');
+    const hasFlexible = Boolean(b.purpose?.includes('[Flexible End Time]'));
+    setEditFlexibleEndTime(hasFlexible);
+    setEditPurpose(b.purpose ? b.purpose.replace(/\[Flexible End Time\]/g, '').trim() : '');
     setEditCarId(b.car_id);
+    setEditErrorMsg('');
   };
+
+  // Soft warning conflict check for Edit Modal
+  useEffect(() => {
+    let isMounted = true;
+    if (!editingBooking || !editStart || !editEnd || !editCarId) {
+      setConflictWarning([]);
+      return;
+    }
+    const startISO = localInputToBangkokISO(editStart);
+    const endISO = localInputToBangkokISO(editEnd);
+    if (!startISO || !endISO || new Date(endISO) <= new Date(startISO)) {
+      setConflictWarning([]);
+      return;
+    }
+    const selectedCar = cars.find((c) => c.id === editCarId);
+    const assignedDriverId = selectedCar?.assigned_driver_id || editingBooking.driver_id;
+    checkBookingConflict({
+      carId: editCarId,
+      driverId: assignedDriverId,
+      startDatetime: startISO,
+      endDatetime: endISO,
+      excludeBookingId: editingBooking.id,
+    }).then((res) => {
+      if (isMounted) {
+        setConflictWarning(res.conflicts);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [editingBooking, editStart, editEnd, editCarId, cars]);
+
+  // Quick Duration Chips Helpers for Edit
+  const handleEditAddHours = (hours: number) => {
+    if (!editStart) return;
+    const [datePart, timePart] = editStart.split('T');
+    if (!datePart || !timePart) return;
+    const [y, m, d] = datePart.split('-').map(Number);
+    const [hh, mm] = timePart.split(':').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, hh + hours, mm));
+    const newY = dt.getUTCFullYear();
+    const newM = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const newD = String(dt.getUTCDate()).padStart(2, '0');
+    const newH = String(dt.getUTCHours()).padStart(2, '0');
+    const newMin = String(dt.getUTCMinutes()).padStart(2, '0');
+    setEditEnd(`${newY}-${newM}-${newD}T${newH}:${newMin}`);
+  };
+
+  const handleEditSetTimeToday = (hourStr: string) => {
+    if (!editStart) return;
+    const datePart = editStart.split('T')[0];
+    setEditEnd(`${datePart}T${hourStr}`);
+  };
+
+  const editStartTimePart = editStart.includes('T') ? editStart.split('T')[1] : '';
+  const isEditAfter12 = editStartTimePart >= '12:00';
+  const isEditAfter18 = editStartTimePart >= '18:00';
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBooking) return;
+    setEditErrorMsg('');
 
-    // Spec 2A: If editing an Approved booking, reset status back to Pending!
-    const newStatus = editingBooking.status === 'Approved' ? 'Pending' : editingBooking.status;
+    const startISO = localInputToBangkokISO(editStart);
+    const endISO = localInputToBangkokISO(editEnd);
+
+    if (new Date(endISO) <= new Date(startISO)) {
+      setEditErrorMsg(currentLang.messages.timeError);
+      return;
+    }
 
     const selectedCar = cars.find((c) => c.id === editCarId);
     const assignedDriverId = selectedCar?.assigned_driver_id || editingBooking.driver_id;
 
-    await onUpdateBooking(editingBooking.id, {
-      start_datetime: new Date(editStart).toISOString(),
-      end_datetime: new Date(editEnd).toISOString(),
+    // Spec 2A: If editing an Approved booking, reset status back to Pending!
+    const newStatus = editingBooking.status === 'Approved' ? 'Pending' : editingBooking.status;
+
+    const cleanPurpose = editPurpose.replace(/\[Flexible End Time\]/g, '').trim();
+    const finalPurpose = editFlexibleEndTime
+      ? `${cleanPurpose} [Flexible End Time]`
+      : cleanPurpose;
+
+    const success = await onUpdateBooking(editingBooking.id, {
+      start_datetime: startISO,
+      end_datetime: endISO,
       destination: editDestination,
       passenger_count: editPassengers,
       category: editCategory,
       flight_number: editCategory === 'Airport Transfer' ? editFlightNo : null,
-      purpose: editPurpose,
+      purpose: finalPurpose,
       car_id: editCarId,
       driver_id: assignedDriverId,
       status: newStatus,
     });
 
-    setEditingBooking(null);
+    if (success) {
+      setEditingBooking(null);
+    }
   };
 
   return (
@@ -135,6 +216,11 @@ export function MyBookings({
                       <span className="font-bold text-slate-800">
                         {currentLang.categories[b.category] || b.category}
                       </span>
+                      {b.purpose?.includes('[Flexible End Time]') && (
+                        <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[10px] px-2 py-0.5 rounded-full font-bold">
+                          ⏱ Flexible End Time
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-slate-700 font-semibold text-sm">
@@ -142,7 +228,7 @@ export function MyBookings({
                     </p>
 
                     <p className="text-slate-600 text-[11px]">
-                      ⏰ {new Date(b.start_datetime).toLocaleString()} ~ {new Date(b.end_datetime).toLocaleString()}
+                      ⏰ {formatDisplayDateTime(b.start_datetime, lang)} ~ {formatDisplayDateTime(b.end_datetime, lang)}
                     </p>
 
                     <p className="text-slate-600 text-[11px]">
@@ -219,15 +305,37 @@ export function MyBookings({
 
             {/* Spec 2A Notice */}
             {editingBooking.status === 'Approved' && (
-              <div className="bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl mb-4 font-semibold text-[11px]">
+              <div className="bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl mb-3 font-semibold text-[11px]">
                 {currentLang.messages.approvedWarningEdit}
               </div>
             )}
 
+            {/* Error Message */}
+            {editErrorMsg && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold p-3 rounded-xl mb-3">
+                {editErrorMsg}
+              </div>
+            )}
+
+            {/* Soft Warning Banner for Overlap */}
+            {conflictWarning.length > 0 && (
+              <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs p-3 rounded-xl mb-3 flex items-start space-x-2">
+                <span className="text-base leading-none">⚠️</span>
+                <div className="space-y-0.5">
+                  <p className="font-bold">
+                    {currentLang.messages.conflictWarningTitle || 'แจ้งเตือน: ช่วงเวลาดังกล่าวมีคำขอจองอื่นที่ทับซ้อนอยู่'}
+                  </p>
+                  <p className="text-[11px] text-amber-800">
+                    {currentLang.messages.conflictWarningDesc || 'คุณยังสามารถบันทึกได้เสมอ เพื่อให้ Admin เป็นผู้ตัดสินใจขั้นสุดท้าย'}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Start Time</label>
+                  <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.startTime} *</label>
                   <input
                     type="datetime-local"
                     value={editStart}
@@ -237,7 +345,9 @@ export function MyBookings({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">End Time</label>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    {currentLang.fields.estimatedEndTime || 'เวลาสิ้นสุด (โดยประมาณ)'} *
+                  </label>
                   <input
                     type="datetime-local"
                     value={editEnd}
@@ -245,26 +355,77 @@ export function MyBookings({
                     className="w-full border rounded-xl p-2 bg-white"
                     required
                   />
+                  {/* Quick Duration Chips */}
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <button
+                      type="button"
+                      onClick={() => handleEditAddHours(2)}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition"
+                    >
+                      +2 ชม.
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEditAddHours(4)}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition"
+                    >
+                      +4 ชม.
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isEditAfter12}
+                      onClick={() => handleEditSetTimeToday('12:00')}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      ครึ่งวัน (12:00)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isEditAfter18}
+                      onClick={() => handleEditSetTimeToday('18:00')}
+                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      ทั้งวัน (18:00)
+                    </button>
+                  </div>
+                  {/* Flexible End Time Checkbox */}
+                  <div className="flex items-center space-x-2 mt-2">
+                    <input
+                      type="checkbox"
+                      id="editFlexibleEndTime"
+                      checked={editFlexibleEndTime}
+                      onChange={(e) => setEditFlexibleEndTime(e.target.checked)}
+                      className="rounded text-[#0066CC] focus:ring-[#0066CC] w-4 h-4 cursor-pointer"
+                    />
+                    <label htmlFor="editFlexibleEndTime" className="text-xs font-semibold text-slate-700 cursor-pointer">
+                      {currentLang.fields.flexibleEndTime || 'เวลาสิ้นสุดไม่แน่นอน (Flexible End Time)'}
+                    </label>
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Vehicle</label>
+                <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.carDriver}</label>
                 <select
                   value={editCarId}
                   onChange={(e) => setEditCarId(e.target.value)}
                   className="w-full border rounded-xl p-2 bg-white"
                 >
-                  {cars.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.license_plate})
-                    </option>
-                  ))}
+                  {cars.map((c) => {
+                    const isAvailable = c.status === 'Available' || c.status === ('Active' as any);
+                    const isCurrent = c.id === editCarId;
+                    const disabled = !isAvailable && !isCurrent;
+                    return (
+                      <option key={c.id} value={c.id} disabled={disabled}>
+                        {c.name} ({c.license_plate}) {!isAvailable ? `[${c.status}]` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Category</label>
+                <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.category}</label>
                 <select
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value as Category)}
@@ -278,9 +439,22 @@ export function MyBookings({
                 </select>
               </div>
 
+              {editCategory === 'Airport Transfer' && (
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.flightNo}</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. TG643, JL707, NH847"
+                    value={editFlightNo}
+                    onChange={(e) => setEditFlightNo(e.target.value)}
+                    className="w-full border rounded-xl p-2 bg-white"
+                  />
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Destination</label>
+                  <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.destination}</label>
                   <input
                     type="text"
                     value={editDestination}
@@ -290,11 +464,11 @@ export function MyBookings({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Passengers</label>
+                  <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.passengers}</label>
                   <input
                     type="number"
                     min={1}
-                    max={10}
+                    max={cars.find(c => c.id === editCarId)?.capacity || 7}
                     value={editPassengers}
                     onChange={(e) => setEditPassengers(parseInt(e.target.value) || 1)}
                     className="w-full border rounded-xl p-2 bg-white"
@@ -304,7 +478,7 @@ export function MyBookings({
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Purpose</label>
+                <label className="block font-bold text-slate-700 mb-1">{currentLang.fields.purpose}</label>
                 <textarea
                   value={editPurpose}
                   onChange={(e) => setEditPurpose(e.target.value)}
