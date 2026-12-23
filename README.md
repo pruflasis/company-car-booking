@@ -68,4 +68,48 @@
 │   ├── datetime.ts                  # Asia/Bangkok timezone & Gregorian formatters
 │   └── supabase.ts                  # Supabase client initialization
 └── supabase/
-    └── schema.sql                   # PostgreSQL tables & seed data
+    └── schema.sql                   # PostgreSQL tables & seed data.
+```
+🚀 Getting Started
+1. Clone & Install
+
+ bash
+
+ git clone https://github.com/pruflasis/company-car-booking.git
+cd company-car-booking
+npm install
+
+ 2. Configure Environment Variables
+สร้างไฟล์ .env.local ที่โฟลเดอร์หลักของโปรเจค:
+
+ env
+
+ NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
+
+# ควบคุมการแสดงปุ่ม Demo Quick Login (Admin / Employee)
+# หมายเหตุ: โค้ดปัจจุบันใช้เงื่อนไข !== 'true'
+# - เว้นว่าง หรือตั้งเป็น false = แสดงปุ่ม Demo (ช่วงทดสอบ UAT)
+# - ตั้งเป็น true = ซ่อนปุ่ม Demo (ช่วงเปิดใช้งานจริง)
+# (ปุ่ม Driver Quick Login จะแสดงตลอดเวลา และบัญชี IT ถูกซ่อนถาวร)
+NEXT_PUBLIC_SHOW_DEMO_LOGIN=false
+
+ 3. Setup Database (Supabase)
+นำสคริปต์ใน supabase/schema.sql ไปรันใน Supabase SQL Editor เพื่อสร้างตาราง users, cars, bookings และข้อมูลเริ่มต้น
+4. Run Development Server
+
+ bash
+
+ npm run dev
+
+ เปิดเบราว์เซอร์ไปที่ http://localhost:3000
+📦 Deployment (Vercel)
+เชื่อมต่อ Repository เข้ากับ Vercel
+
+ตั้งค่า Environment Variables (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_SHOW_DEMO_LOGIN) ใน Project Settings → Environment Variables
+
+เมื่อเปลี่ยนค่า NEXT_PUBLIC_* ต้องกด Redeploy ทุกครั้งเพื่อให้ Next.js ฝังค่าใหม่ตอน Build
+
+---
+
+อัปเดตไฟล์ `README.md` เสร็จแล้ว อย่าลืมแวะไปเปลี่ยนลิงก์ Website ในกล่อง **About** ด้านขวาบนของ GitHub Repo ให้เป็น `https://company-car-booking-one.vercel.app/` ด้วยนะครับ — อยากให้ฉันช่วยทำ **ตารางเช็กลิสต์ทดสอบระบบ (UAT Checklist)** สำหรับแจกให้พนักงาน คนขับรถ และ Admin ลองเทสต์ต่อเลยไหมครับ?
