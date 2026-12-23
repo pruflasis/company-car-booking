@@ -181,17 +181,27 @@ export default function CarBookingApp() {
     return true;
   };
 
-  const handleRejectBooking = async (id: string): Promise<boolean> => {
-    const { error } = await saveBooking({ id, status: 'Rejected' });
-    if (error) {
-      showToast(error, 'error');
-      return false;
-    }
-    showToast(currentLang.messages.updateSuccess, 'success');
-    const updated = await fetchBookings(users, cars);
-    setBookings(updated);
-    return true;
-  };
+const handleRejectBooking = async (id: string, reason?: string): Promise<boolean> => {
+  const target = bookings.find((b) => b.id === id);
+  const cleanReason = reason?.trim();
+  const updatedPurpose = cleanReason
+    ? `${(target?.purpose || '').replace(/\s*\[Rejected:.*?\]/g, '').trim()} [Rejected: ${cleanReason}]`.trim()
+    : target?.purpose;
+
+  const { error } = await saveBooking({
+    id,
+    status: 'Rejected',
+    ...(updatedPurpose !== undefined ? { purpose: updatedPurpose } : {}),
+  });
+  if (error) {
+    showToast(error, 'error');
+    return false;
+  }
+  showToast(currentLang.messages.updateSuccess, 'success');
+  const updated = await fetchBookings(users, cars);
+  setBookings(updated);
+  return true;
+};
 
   const handleOverrideBooking = async (
     bookingId: string,

@@ -96,12 +96,14 @@ export function OverviewCalendar({
   const today = () => setSelectedDate(new Date());
 
   const getHeaderTitle = () => {
-    if (viewMode === 'month') {
-      return selectedDate.toLocaleDateString(lang === 'TH' ? 'th-TH' : lang === 'JP' ? 'ja-JP' : 'en-US', {
-        month: 'long',
-        year: 'numeric',
-      });
-    } else if (viewMode === 'week') {
+if (viewMode === 'month') {
+  return selectedDate.toLocaleDateString(lang === 'TH' ? 'th-TH' : lang === 'JP' ? 'ja-JP' : 'en-US', {
+    month: 'long',
+    year: 'numeric',
+    calendar: 'gregory',
+    timeZone: 'Asia/Bangkok',
+  });
+} else if (viewMode === 'week') {
       const currentDayOfWeek = selectedDate.getDay();
       const startOfWeek = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - currentDayOfWeek);
       const endOfWeek = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + 6);

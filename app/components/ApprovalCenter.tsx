@@ -11,7 +11,7 @@ interface Props {
   drivers: User[];
   lang: Lang;
   onApprove: (id: string) => Promise<boolean>;
-  onReject: (id: string) => Promise<boolean>;
+  onReject: (id: string, reason?: string) => Promise<boolean>;
   onOverride: (
     bookingId: string,
     carId: string,
@@ -113,12 +113,12 @@ export function ApprovalCenter({
     setOverrideModal(null);
   };
 
-  const handleConfirmReject = async () => {
-    if (!rejectModal) return;
-    await onReject(rejectModal.id);
-    setRejectModal(null);
-    setRejectReason('');
-  };
+const handleConfirmReject = async () => {
+  if (!rejectModal) return;
+  await onReject(rejectModal.id, rejectReason.trim() || undefined);
+  setRejectModal(null);
+  setRejectReason('');
+};
 
   const handleConfirmComplete = async () => {
     if (!completeModal) return;

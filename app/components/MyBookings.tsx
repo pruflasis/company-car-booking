@@ -355,39 +355,39 @@ export function MyBookings({
                     className="w-full border rounded-xl p-2 bg-white"
                     required
                   />
-                  {/* Quick Duration Chips */}
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    <button
-                      type="button"
-                      onClick={() => handleEditAddHours(2)}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition"
-                    >
-                      +2 ชม.
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEditAddHours(4)}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition"
-                    >
-                      +4 ชม.
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isEditAfter12}
-                      onClick={() => handleEditSetTimeToday('12:00')}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      ครึ่งวัน (12:00)
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isEditAfter18}
-                      onClick={() => handleEditSetTimeToday('18:00')}
-                      className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      ทั้งวัน (18:00)
-                    </button>
-                  </div>
+{/* Quick Duration Chips */}
+<div className="flex flex-wrap gap-1.5 mt-2">
+  <button
+    type="button"
+    onClick={() => handleEditAddHours(2)}
+    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition"
+  >
+    {currentLang.quickChips.plus2h}
+  </button>
+  <button
+    type="button"
+    onClick={() => handleEditAddHours(4)}
+    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition"
+  >
+    {currentLang.quickChips.plus4h}
+  </button>
+  <button
+    type="button"
+    disabled={isEditAfter12}
+    onClick={() => handleEditSetTimeToday('12:00')}
+    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+  >
+    {currentLang.quickChips.halfDay}
+  </button>
+  <button
+    type="button"
+    disabled={isEditAfter18}
+    onClick={() => handleEditSetTimeToday('18:00')}
+    className="bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold px-2 py-0.5 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+  >
+    {currentLang.quickChips.fullDay}
+  </button>
+</div>
                   {/* Flexible End Time Checkbox */}
                   <div className="flex items-center space-x-2 mt-2">
                     <input
